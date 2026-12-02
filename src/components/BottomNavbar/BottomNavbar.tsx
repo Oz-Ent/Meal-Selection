@@ -8,7 +8,7 @@ import {
 export type NavTab = string;
 
 interface BottomNavbarProps {
-  activeTab: NavTab;
+  activeTab?: NavTab;
   /** Optional custom items to override or extend default navigation configuration */
   items?: readonly NavigationItemConfig[] | NavigationItemConfig[];
 }

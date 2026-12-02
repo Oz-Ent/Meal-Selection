@@ -52,6 +52,15 @@ describe('Button Component', () => {
         expect(container.firstChild).toHaveClass('bg-rose-600');
     });
 
+    it('applies gradient variant styling correctly', () => {
+        const onClick = jest.fn();
+        const { container } = render(<Button label="Install" variant="gradient" onClick={onClick} />);
+        expect(container.firstChild).toHaveClass('rounded-xl');
+        expect(container.firstChild).not.toHaveClass('rounded-full');
+        expect(container.firstChild).toHaveClass('text-white');
+        expect(container.firstChild).toHaveClass('bg-gradient-to-b');
+    });
+
     it('applies iconOnly styling with hover scale and text color', () => {
         const onClick = jest.fn();
         const { container } = render(

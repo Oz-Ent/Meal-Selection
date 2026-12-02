@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
   ChevronLeft,
@@ -27,7 +27,12 @@ import AnnounceFoodArrivalModal, { type ArrivalSelectionItem } from './Modals/An
 
 import MenuFood from '../../../assets/admin/MenuFood.webp';
 import { FALLBACK_MEAL_IMAGE_URL } from '../../../helpers/mealDefaults';
-import { getISOWeekAndYear } from '../../../utils/dateHelpers';
+import {
+  getActiveMenuDayIndex,
+  getISOWeekAndYear,
+  isMenuDayToday,
+  resolveStartingDayIndex,
+} from '../../../utils/dateHelpers';
 import {
   DAY_ORDER,
   formatDay,
@@ -46,12 +51,16 @@ import type { MenuDayMeal } from '../../../api/Services/MenuServices';
 import type { WeeklyReportUser } from '../../../api/Services/MealSelectionServices';
 
 const isGuestUser = (u: WeeklyReportUser): boolean => {
-  return Boolean(u.isGuest || (u.name && u.name.toLowerCase().includes('(guest)')));
+  return Boolean(
+    u.isGuest ||
+      (u.guestCount !== undefined && u.guestCount > 1 && !u.createdForName) ||
+      (u.name && u.name.toLowerCase().includes('(guest)')),
+  );
 };
 
 const getRecipientDisplayName = (u: WeeklyReportUser): string => {
   if (isGuestUser(u)) {
-    const qty = u.quantity !== undefined && u.quantity !== null ? u.quantity : 1;
+    const qty = u.quantity ?? u.guestCount ?? 1;
     return `Guest (${qty})`;
   }
   return u.createdForName || u.name || 'Unknown';
@@ -60,7 +69,7 @@ const getRecipientDisplayName = (u: WeeklyReportUser): string => {
 const doesUserMatchSearch = (u: WeeklyReportUser, q: string): boolean => {
   if (!q) return false;
   if (isGuestUser(u)) {
-    const qty = u.quantity !== undefined && u.quantity !== null ? u.quantity : 1;
+    const qty = u.quantity ?? u.guestCount ?? 1;
     const guestLabel = `guest (${qty})`;
     return 'guest'.includes(q) || q.includes('guest') || guestLabel.includes(q);
   }
@@ -68,9 +77,16 @@ const doesUserMatchSearch = (u: WeeklyReportUser, q: string): boolean => {
   return Boolean(name && name.toLowerCase().includes(q));
 };
 
-export function SelectionActivity() {
+export interface SelectionActivityProps {
+  startingIndex?: number;
+}
+
+export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}) {
   const { week, year } = getISOWeekAndYear();
-  const [currentDayIndex, setCurrentDayIndex] = useState(0);
+  const [currentDayIndex, setCurrentDayIndex] = useState(() =>
+    resolveStartingDayIndex(startingIndex),
+  );
+  const hasInitializedDayIndexRef = useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isArrivalModalOpen, setIsArrivalModalOpen] = useState(false);
@@ -96,7 +112,9 @@ export function SelectionActivity() {
   const weeklyHolidaysQuery = useWeeklyHolidaysQuery(week, year);
   const menuId = scheduleQuery.data?.menu.id ?? 0;
   const daysQuery = useMenuDaysQuery(menuId);
-  const mealsQuery = useMenuMealsQuery(menuId);
+  const mealsQuery = useMenuMealsQuery(menuId, undefined, {
+    enabled: Boolean(changingMeal) && menuId > 0,
+  });
   const reportDate = useMemo(() => new Date().toISOString(), []);
   const reportQuery = useWeeklyMealReportQuery(reportDate);
   const replaceMealMutation = useReplaceWeeklyMealMutation();
@@ -113,16 +131,59 @@ export function SelectionActivity() {
     );
   }, [daysQuery.data]);
 
+  useEffect(() => {
+    if (!menuDays.length || hasInitializedDayIndexRef.current) return;
+    const targetWeek = scheduleQuery.data?.week ?? week;
+    const targetYear = scheduleQuery.data?.year ?? year;
+    const todayIdx = getActiveMenuDayIndex(targetWeek, targetYear, menuDays);
+    const resolvedIndex = resolveStartingDayIndex(startingIndex, menuDays.length, todayIdx);
+    setCurrentDayIndex(resolvedIndex);
+    hasInitializedDayIndexRef.current = true;
+  }, [menuDays, scheduleQuery.data?.week, scheduleQuery.data?.year, startingIndex, week, year]);
+
   const currentDay = menuDays[currentDayIndex];
-  const currentDayMeals = useMemo(() => {
-    const dayMeals = mealsQuery.data ?? [];
-    return currentDay
-      ? dayMeals.filter((meal) => meal.menuDayId === currentDay.id && meal.isActive)
-      : [];
-  }, [currentDay, mealsQuery.data]);
+  const targetWeek = scheduleQuery.data?.week ?? week;
+  const targetYear = scheduleQuery.data?.year ?? year;
+
+  const isCurrentDayToday = useMemo(() => {
+    if (!currentDay?.day) return false;
+    return isMenuDayToday(targetWeek, targetYear, currentDay.day);
+  }, [currentDay?.day, targetWeek, targetYear]);
 
   const weeklyReport = reportQuery.data ?? {};
   const currentDayReport = currentDay ? weeklyReport[currentDay.day.toUpperCase()] : undefined;
+
+  const currentDayMeals = useMemo(() => {
+    if (mealsQuery.data && mealsQuery.data.length > 0) {
+      return currentDay
+        ? mealsQuery.data.filter((meal) => meal.menuDayId === currentDay.id && meal.isActive)
+        : [];
+    }
+
+    if (!currentDayReport?.response) return [];
+    return currentDayReport.response
+      .filter(
+        (item) =>
+          item.id !== -1 &&
+          item.foodCode !== 'UNAVAILABLE' &&
+          (item.meal || item.name || item.mealName || '').toLowerCase() !== 'unavailable',
+      )
+      .map((item) => ({
+        id: item.dayMealId ?? item.id,
+        createdAt: '',
+        updatedAt: '',
+        menuDayId: currentDay?.id ?? 0,
+        isActive: true,
+        meal: {
+          id: item.mealId ?? item.id,
+          name: item.meal || item.name || item.mealName || '',
+          description: item.mealDescription ?? null,
+          foodCode: item.foodCode,
+          calories: item.calories ?? null,
+          imagePath: item.imagePath ?? null,
+        },
+      }));
+  }, [currentDay, mealsQuery.data, currentDayReport?.response]);
 
   const weeklyHolidays = useMemo(() => weeklyHolidaysQuery.data ?? [], [weeklyHolidaysQuery.data]);
   const activeHolidayFromList = useMemo(() => {
@@ -141,7 +202,10 @@ export function SelectionActivity() {
     if (!currentDayReport?.response) return null;
     return (
       currentDayReport.response.find(
-        (item) => item.id === -1 || item.foodCode === 'UNAVAILABLE' || item.name.toLowerCase() === 'unavailable',
+        (item) =>
+          item.id === -1 ||
+          item.foodCode === 'UNAVAILABLE' ||
+          (item.meal || item.mealName || item.name || '').toLowerCase() === 'unavailable',
       ) ?? null
     );
   }, [currentDayReport]);
@@ -149,7 +213,9 @@ export function SelectionActivity() {
   const unavailableUsers = useMemo(() => unavailableReportItem?.users ?? [], [unavailableReportItem]);
 
   const showUnavailable = useMemo(() => {
-    if (!unavailableReportItem || unavailableReportItem.count === 0) return false;
+    const unavailableTotal =
+      unavailableReportItem?.quantity ?? unavailableReportItem?.count ?? unavailableReportItem?.totalOrders ?? 0;
+    if (!unavailableReportItem || unavailableTotal === 0) return false;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     if ('unavailable'.includes(q)) return true;
@@ -175,10 +241,16 @@ export function SelectionActivity() {
     const mealsWithSelections = currentDayMeals.filter((menuMeal) => {
       const mealReportItem = currentDayReport?.response.find(
         (item) =>
+          item.id === menuMeal.id ||
+          item.dayMealId === menuMeal.id ||
           item.id === menuMeal.meal.id ||
-          item.name.toLowerCase() === menuMeal.meal.name.toLowerCase(),
+          item.mealId === menuMeal.meal.id ||
+          (item.meal || item.name || item.mealName || '').toLowerCase() ===
+            menuMeal.meal.name.toLowerCase(),
       );
-      return mealReportItem ? mealReportItem.count > 0 : false;
+      const count =
+        mealReportItem?.quantity ?? mealReportItem?.count ?? mealReportItem?.totalOrders ?? 0;
+      return count > 0;
     });
 
     const q = searchQuery.trim().toLowerCase();
@@ -189,8 +261,12 @@ export function SelectionActivity() {
 
       const mealReportItem = currentDayReport?.response.find(
         (item) =>
+          item.id === menuMeal.id ||
+          item.dayMealId === menuMeal.id ||
           item.id === menuMeal.meal.id ||
-          item.name.toLowerCase() === menuMeal.meal.name.toLowerCase(),
+          item.mealId === menuMeal.meal.id ||
+          (item.meal || item.name || item.mealName || '').toLowerCase() ===
+            menuMeal.meal.name.toLowerCase(),
       );
       const users = mealReportItem?.users ?? [];
       return users.some((u) => doesUserMatchSearch(u, q));
@@ -233,12 +309,18 @@ export function SelectionActivity() {
     const list: ArrivalSelectionItem[] = [];
     currentDayReport.response.forEach((meal) => {
       meal.users.forEach((user) => {
-        if (user.id) {
+        const selectionId = user.selectionId ?? user.id;
+        if (selectionId) {
           list.push({
-            id: user.id,
+            id: selectionId,
+            selectionId,
+            userId: user.id,
             userName: getRecipientDisplayName(user),
-            mealName: meal.name,
+            mealName: meal.meal || meal.name || meal.mealName || '',
             isGuest: isGuestUser(user),
+            fulfillmentStatus: user.fulfillmentStatus,
+            fulfilledAt: user.fulfilledAt,
+            fulfillmentNote: user.fulfillmentNote,
           });
         }
       });
@@ -294,11 +376,25 @@ export function SelectionActivity() {
   const handleConfirmChangeMeal = async () => {
     if (!changingMeal || !selectedReplacementDayMealId || replaceMealMutation.isPending) return;
 
+    let unavailableDayMealId = changingMeal.id;
+    if (mealsQuery.data && mealsQuery.data.length > 0) {
+      const matchedMeal = mealsQuery.data.find(
+        (m) =>
+          m.id === changingMeal.id ||
+          m.meal.id === changingMeal.id ||
+          m.meal.id === changingMeal.meal.id ||
+          m.meal.name.toLowerCase() === changingMeal.meal.name.toLowerCase(),
+      );
+      if (matchedMeal) {
+        unavailableDayMealId = matchedMeal.id;
+      }
+    }
+
     try {
       const result = await replaceMealMutation.mutateAsync({
         weekNumber: week,
         year,
-        unavailableDayMealId: changingMeal.id,
+        unavailableDayMealId,
         replacementDayMealId: selectedReplacementDayMealId,
       });
 
@@ -319,7 +415,6 @@ export function SelectionActivity() {
   const isLoading =
     scheduleQuery.isLoading ||
     daysQuery.isLoading ||
-    mealsQuery.isLoading ||
     reportQuery.isLoading ||
     weeklyHolidaysQuery.isLoading;
 
@@ -387,9 +482,16 @@ export function SelectionActivity() {
           <div className="flex flex-col gap-3">
             {filteredCurrentDayMeals.map((menuMeal) => {
               const mealReportItem = currentDayReport?.response.find(
-                (item) => item.id === menuMeal.meal.id || item.name.toLowerCase() === menuMeal.meal.name.toLowerCase(),
+                (item) =>
+                  item.id === menuMeal.id ||
+                  item.dayMealId === menuMeal.id ||
+                  item.id === menuMeal.meal.id ||
+                  item.mealId === menuMeal.meal.id ||
+                  (item.meal || item.name || item.mealName || '').toLowerCase() ===
+                    menuMeal.meal.name.toLowerCase(),
               );
-              const selectionCount = mealReportItem ? mealReportItem.count : 0;
+              const selectionCount =
+                mealReportItem?.quantity ?? mealReportItem?.count ?? mealReportItem?.totalOrders ?? 0;
               const users = mealReportItem?.users ?? [];
 
               const trimmedQuery = searchQuery.trim().toLowerCase();
@@ -499,9 +601,10 @@ export function SelectionActivity() {
                             const isUserMatch =
                               Boolean(trimmedQuery) && doesUserMatchSearch(user, trimmedQuery);
                             const isGuest = isGuestUser(user);
+                            const qty = user.quantity ?? user.guestCount ?? 1;
                             return (
                               <div
-                                key={`${user.id ?? 'guest'}-${index}`}
+                                key={`${user.selectionId ?? user.id ?? 'guest'}-${index}`}
                                 className="flex items-center justify-between text-xs rounded-xl bg-surface-muted/10 text-text-secondary"
                               >
                                 <span
@@ -513,9 +616,17 @@ export function SelectionActivity() {
                                 >
                                   {index + 1}. {displayName}
                                 </span>
-                                {!isGuest && user.quantity > 1 && (
-                                  <Badge variant="neutral" size="xs" label={`qty: ${user.quantity}`} />
-                                )}
+                                <div className="flex items-center gap-1.5">
+                                  {user.fulfillmentStatus === 'FULFILLED' && (
+                                    <Badge variant="success" size="xs" label="Fulfilled" />
+                                  )}
+                                  {user.fulfillmentStatus === 'NOT_FULFILLED' && (
+                                    <Badge variant="danger" size="xs" label="Not Fulfilled" />
+                                  )}
+                                  {!isGuest && qty > 1 && (
+                                    <Badge variant="neutral" size="xs" label={`qty: ${qty}`} />
+                                  )}
+                                </div>
                               </div>
                             );
                           })}
@@ -558,7 +669,7 @@ export function SelectionActivity() {
                       variant="neutral"
                       size="xs"
                       icon={<UserRoundCheck size={13} />}
-                      label={unavailableReportItem.count}
+                      label={unavailableReportItem.count ?? unavailableReportItem.totalOrders ?? 0}
                     />
                   </div>
                 </div>
@@ -576,9 +687,10 @@ export function SelectionActivity() {
                           const isUserMatch =
                             Boolean(trimmedQuery) && doesUserMatchSearch(user, trimmedQuery);
                           const isGuest = isGuestUser(user);
+                          const qty = user.quantity ?? user.guestCount ?? 1;
                           return (
                             <div
-                              key={`${user.id ?? 'guest'}-${index}`}
+                              key={`${user.selectionId ?? user.id ?? 'guest'}-${index}`}
                               className="flex items-center justify-between text-xs text-text-secondary"
                             >
                               <span
@@ -590,9 +702,9 @@ export function SelectionActivity() {
                               >
                                 {index + 1}. {displayName}
                               </span>
-                              {!isGuest && user.quantity > 1 && (
+                              {!isGuest && qty > 1 && (
                                 <span className="font-semibold text-text-primary">
-                                  qty: {user.quantity}
+                                  qty: {qty}
                                 </span>
                               )}
                             </div>
@@ -663,15 +775,16 @@ export function SelectionActivity() {
             </button>
           </div>
 
-          {/* Pill 2: Announce Arrival Button */}
-          <button
-            type="button"
-            aria-label="Announce Food Arrival"
-            onClick={() => setIsArrivalModalOpen(true)}
-            className="h-11 px-3.5 shrink-0 flex items-center gap-1.5 bg-primary rounded-2xl border border-primary text-white shadow-md hover:bg-primary-hover active:scale-95 transition-transform text-xs font-semibold cursor-pointer"
-          >
-            <Megaphone size={16} />
-          </button>
+          {isCurrentDayToday && (
+            <button
+              type="button"
+              aria-label="Announce Food Arrival"
+              onClick={() => setIsArrivalModalOpen(true)}
+              className="h-11 px-3.5 shrink-0 flex items-center gap-1.5 bg-primary rounded-2xl border border-primary text-white shadow-md hover:bg-primary-hover active:scale-95 transition-transform text-xs font-semibold cursor-pointer"
+            >
+              <Megaphone size={16} />
+            </button>
+          )}
 
           {/* Pill 2: Export Button */}
           <button
@@ -740,16 +853,19 @@ export function SelectionActivity() {
 
       {/* ANNOUNCE FOOD ARRIVAL MODAL */}
       <AnnounceFoodArrivalModal
-        isOpen={isArrivalModalOpen}
+        isOpen={isArrivalModalOpen && isCurrentDayToday}
         onClose={() => setIsArrivalModalOpen(false)}
         dayName={currentDayName}
         menuDayId={currentDay?.id}
         weekMenuScheduleId={scheduleQuery.data?.id}
         selections={currentDaySelections}
         onSuccess={(result) => {
+          const notFulfilled = result.notFulfilledCount ?? result.unfulfilledCount ?? 0;
           showToast(
             'success',
-            'Food arrival announced: ' + result.fulfilledCount + ' meals fulfilled' + (result.unfulfilledCount > 0 ? (', ' + result.unfulfilledCount + ' marked unfulfilled') : '') + '.'
+            `Food arrival announced: ${result.fulfilledCount} meals fulfilled${
+              notFulfilled > 0 ? `, ${notFulfilled} marked unfulfilled` : ''
+            }.`,
           );
         }}
         onError={(msg) => showToast('error', msg)}
@@ -787,59 +903,68 @@ export function SelectionActivity() {
             </div>
 
             {/* Replacement Meal Options List */}
-            <div className="max-h-60 overflow-y-auto space-y-2 mb-5 pr-1 divide-y divide-border">
-              {filteredReplacementMeals.map((item) => {
-                const isSelected = selectedReplacementDayMealId === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setSelectedReplacementDayMealId(item.id)}
-                    className={`flex w-full items-center justify-between p-2.5 rounded-xl text-left transition-colors cursor-pointer ${
-                      isSelected ? 'bg-primary-light border border-primary/30' : 'hover:bg-surface-muted'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
-                      <img
-                        src={item.meal.imagePath || FALLBACK_MEAL_IMAGE_URL}
-                        alt={item.meal.name}
-                        className="h-10 w-10 shrink-0 rounded-lg object-cover bg-surface border border-border/50"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-xs leading-snug line-clamp-1 ${
-                            isSelected ? 'font-semibold text-primary' : 'font-medium text-text-primary'
-                          }`}
-                        >
-                          {item.meal.name}
-                        </p>
-                        {item.meal.calories && (
-                          <span className="text-[10px] text-text-muted">
-                            {item.meal.calories} kcal
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div
-                      className={`h-5 w-5 rounded-full border flex items-center justify-center shrink-0 ${
-                        isSelected
-                          ? 'border-primary bg-primary text-white'
-                          : 'border-border bg-surface'
+            {mealsQuery.isLoading ? (
+              <div className="flex flex-col items-center justify-center py-8 gap-2">
+                <div className="h-6 w-6">
+                  <LoadingSpinner />
+                </div>
+                <p className="text-xs text-text-muted">Loading alternative dishes...</p>
+              </div>
+            ) : (
+              <div className="max-h-60 overflow-y-auto space-y-2 mb-5 pr-1 divide-y divide-border">
+                {filteredReplacementMeals.map((item) => {
+                  const isSelected = selectedReplacementDayMealId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedReplacementDayMealId(item.id)}
+                      className={`flex w-full items-center justify-between p-2.5 rounded-xl text-left transition-colors cursor-pointer ${
+                        isSelected ? 'bg-primary-light border border-primary/30' : 'hover:bg-surface-muted'
                       }`}
                     >
-                      {isSelected && <Check size={12} strokeWidth={3} />}
-                    </div>
-                  </button>
-                );
-              })}
+                      <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
+                        <img
+                          src={item.meal.imagePath || FALLBACK_MEAL_IMAGE_URL}
+                          alt={item.meal.name}
+                          className="h-10 w-10 shrink-0 rounded-lg object-cover bg-surface border border-border/50"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-xs leading-snug line-clamp-1 ${
+                              isSelected ? 'font-semibold text-primary' : 'font-medium text-text-primary'
+                            }`}
+                          >
+                            {item.meal.name}
+                          </p>
+                          {item.meal.calories && (
+                            <span className="text-[10px] text-text-muted">
+                              {item.meal.calories} kcal
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-              {filteredReplacementMeals.length === 0 && (
-                <p className="py-6 text-center text-xs text-text-muted">
-                  No alternative meals available.
-                </p>
-              )}
-            </div>
+                      <div
+                        className={`h-5 w-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          isSelected
+                            ? 'border-primary bg-primary text-white'
+                            : 'border-border bg-surface'
+                        }`}
+                      >
+                        {isSelected && <Check size={12} strokeWidth={3} />}
+                      </div>
+                    </button>
+                  );
+                })}
+
+                {filteredReplacementMeals.length === 0 && (
+                  <p className="py-6 text-center text-xs text-text-muted">
+                    No alternative meals available.
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Confirm Replacement Button */}
             <Button
@@ -867,5 +992,3 @@ export function SelectionActivity() {
 }
 
 export default SelectionActivity;
-
-

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Menu } from './Menu';
@@ -358,7 +358,7 @@ describe('Menu Component', () => {
     expect(screen.getByText(/You have unsaved changes to the menu order/i)).toBeInTheDocument();
   });
 
-  it('shows unsaved changes modal when user tries to navigate away with unsaved order', () => {
+  it('shows unsaved changes modal when user tries to navigate away with unsaved order', async () => {
     const menu2 = {
       id: 2,
       title: 'Second Menu',
@@ -404,7 +404,9 @@ describe('Menu Component', () => {
 
     // Click "Stay on page"
     fireEvent.click(screen.getByText('Stay on page'));
-    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    });
 
     // Click card again and choose "Discard & Leave"
     fireEvent.click(cardElements[0]!);

@@ -24,7 +24,6 @@ import Tabs from '../../../components/Tabs/Tabs';
 import InputField from '../../../components/InputField/InputField';
 import Checkbox from '../../../components/Checkbox/Checkbox';
 import EmptyState from '../../../components/EmptyState/EmptyState';
-import NotificationBanner from '../../../components/NotificationBanner/NotificationBanner';
 
 import {
   useCreateHolidayMutation,
@@ -41,7 +40,6 @@ import { getISOWeekAndYear } from '../../../utils/dateHelpers';
 export function MarkHolidays() {
   const currentYear = new Date().getFullYear();
   const currentWeekInfo = useMemo(() => getISOWeekAndYear(), []);
-
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [selectedWeek, setSelectedWeek] = useState<number>(currentWeekInfo.week);
   const [activeTab, setActiveTab] = useState<'all' | 'company' | 'public' | 'week'>('all');
@@ -322,14 +320,8 @@ export function MarkHolidays() {
 
   return (
     <div className="mx-auto min-h-screen w-full max-w-5xl bg-app-bg pb-28 text-text-primary font-sans relative">
-      <NavBar title="Holidays" backUrl="/admin/activities" />
-
-      {/* Header Controls */}
-      <section className="px-4 sm:px-6 pt-4">
-        <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-          {/* Left Controls: Year selector & Scope Toggle */}
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {/* Year selector pill */}
+      <NavBar title="Holidays" backUrl="/admin/activities" 
+      rightElement={
             <div className="flex items-center gap-1.5 bg-surface border border-border rounded-xl px-2.5 py-1.5 shadow-2xs">
               <button
                 type="button"
@@ -349,7 +341,13 @@ export function MarkHolidays() {
                 <ChevronRight size={16} />
               </button>
             </div>
+      }/>
 
+      {/* Header Controls */}
+      <section className="px-6 pt-4">
+        <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
+          {/* Left Controls: Year selector & Scope Toggle */}
+          <div className="flex items-center gap-2.5 flex-wrap">
             {/* Upcoming vs All Year Toggle */}
             <Tabs
               value={filterScope}
@@ -511,20 +509,12 @@ export function MarkHolidays() {
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
-                    <Sparkles size={14} className="text-amber-600" />
                     <span>Statutory & Global Public Holidays (Ghana)</span>
                   </h2>
                   <span className="text-[11px] text-text-muted">
                     {displayedPublicHolidays.length} {filterScope === 'upcoming' ? 'upcoming' : 'official'} {displayedPublicHolidays.length === 1 ? 'day' : 'days'}
                   </span>
                 </div>
-
-                <NotificationBanner
-                  variant="warning"
-                  icon={<Sparkles size={18} className="text-warning shrink-0 mt-0.5" />}
-                  title="Live API & Google Calendar Synchronized"
-                  description="Holidays are fetched real-time from Nager.Date & Google Calendar feeds with statutory weekend roll-over support. You can override any statutory holiday below if your company operates on that day."
-                />
 
                 {displayedPublicHolidays.length === 0 ? (
                   <EmptyState
@@ -589,14 +579,6 @@ export function MarkHolidays() {
                                     size="xs"
                                     label="Public Holiday"
                                   />
-                                )}
-
-                                {isToday ? (
-                                  <Badge variant="success" size="xs" label="Today" />
-                                ) : isPast ? (
-                                  <Badge variant="neutral" size="xs" label="Past" />
-                                ) : (
-                                  <Badge variant="success" size="xs" label="Upcoming" />
                                 )}
                               </div>
 

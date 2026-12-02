@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react';
 
@@ -17,12 +18,12 @@ export interface TabsOptionsProps {
   className?: string;
 }
 
-export interface TabsOptionProps {
+export interface TabsOptionProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onChange' | 'value'> {
   value: string;
   icon?: ReactNode;
   badge?: number | string;
   count?: number | string;
-  children: ReactNode;
+  children?: ReactNode;
   disabled?: boolean;
   className?: string;
 }
@@ -68,10 +69,7 @@ function TabsRoot({
   );
 }
 
-function Options({
-  children,
-  className = '',
-}: TabsOptionsProps) {
+function Options({ children, className = '' }: TabsOptionsProps) {
   return (
     <div
       className={[
@@ -94,6 +92,7 @@ function Option({
   count,
   disabled = false,
   className = '',
+  ...restProps
 }: TabsOptionProps) {
   const { value: selectedValue, onChange } = useTabsContext();
   const isSelected = selectedValue === value;
@@ -110,16 +109,17 @@ function Option({
         'text-xs sm:text-sm font-semibold whitespace-nowrap transition-all select-none',
         'cursor-pointer',
         isSelected
-          ? 'bg-surface text-text-primary shadow-xs font-bold'
+          ? 'bg-surface text-text-primary border-border border-1 font-bold'
           : 'bg-transparent text-text-secondary hover:text-text-primary hover:bg-surface/50',
         disabled && 'cursor-not-allowed opacity-50',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
+      {...restProps}
     >
       {icon && <span className="shrink-0 flex items-center">{icon}</span>}
-      <span>{children}</span>
+      {children && <span>{children}</span>}
       {badgeValue !== undefined && (
         <span
           className={[

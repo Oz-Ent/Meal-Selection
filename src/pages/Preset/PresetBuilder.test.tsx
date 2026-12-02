@@ -52,6 +52,7 @@ jest.mock('../../api/useApiQueries', () => ({
 
 describe('PresetBuilder', () => {
   beforeEach(() => {
+    localStorage.clear();
     jest.clearAllMocks();
   });
 
@@ -91,6 +92,34 @@ describe('PresetBuilder', () => {
         userId: 132,
         presetItems: [{ menuDayId: 10, dayMealId: 101 }],
       });
+    });
+  });
+
+  it('restores draft selections from localStorage and clears on success', async () => {
+    localStorage.setItem('draft_preset_selections_132_1', JSON.stringify({ 10: 101 }));
+
+    render(
+      <MemoryRouter initialEntries={['/preset-meals/create/1']}>
+        <Routes>
+          <Route path="/preset-meals/create/:menuId" element={<PresetBuilder />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Should have restored draft so Save button is enabled
+    const saveBtn = screen.getByRole('button', { name: 'Save' });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.click(saveBtn);
+
+    const nameInput = screen.getByPlaceholderText('Enter preset menu name');
+    fireEvent.change(nameInput, { target: { value: 'Restored Preset' } });
+
+    const createBtn = screen.getByRole('button', { name: 'Create preset menu' });
+    fireEvent.click(createBtn);
+
+    await waitFor(() => {
+      expect(mockMutateAsync).toHaveBeenCalled();
+      expect(localStorage.getItem('draft_preset_selections_132_1')).toBeNull();
     });
   });
 });

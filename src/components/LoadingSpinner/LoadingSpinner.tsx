@@ -8,7 +8,7 @@ export default function LoadingSpinner({subtext}:ILoadingSpinnerProps) {
       <div className="animate-spin rounded-full">
         <LoaderCircle className="text-primary h-10 w-10" />
       </div>
-      {subtext && <p className="text-sm text-slate-500">{subtext}</p>}
+      {subtext && <p className="text-sm text-text-secondary">{subtext}</p>}
     </div>
   );
 }

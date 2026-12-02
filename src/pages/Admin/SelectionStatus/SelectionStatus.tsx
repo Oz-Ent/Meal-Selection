@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Bell,
   Check,
   CheckCircle2,
   Copy,
   Eye,
   Loader2,
   Lock,
+  Pen,
   Pencil,
   Plus,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
   Unlock,
   UserCheck,
@@ -23,20 +27,31 @@ import Modal from '../../../components/Modal/Modal';
 import { BottomToast, type ToastType } from '../../../components/BottomToast/BottomToast';
 import LoadingSpinner from '../../../components/LoadingSpinner/LoadingSpinner';
 import Button from '../../../components/Button/Button';
+import ButtonCluster from '../../../components/ButtonCluster/ButtonCluster';
 import Badge from '../../../components/Badge/Badge';
 import EmptyState from '../../../components/EmptyState/EmptyState';
 import SearchBar from '../../../components/SearchBar/SearchBar';
 import { Card } from '../../../components/Card/Card';
 import StatCard from '../../../components/StatCard/StatCard';
 import NavigationArrows from '../../../components/NavigationArrows/NavigationArrows';
+import Initials from '../../../components/Initials/Initials';
 
 import {
+  useActivateWeeklySelectionsMutation,
+  useAdminOverrideSelectionsMutation,
+  useAutoSelectMutation,
   useBulkDeleteGuestSelectionsMutation,
+  useCreateWeekScheduleMutation,
+  useCustomNotifyMutation,
   useDeleteGuestSelectionMutation,
+  useMenuDaysQuery,
+  useMenuMealsQuery,
+  useMenusQuery,
   useSubmitWeeklySelectionsMutation,
   useUpdateWeekScheduleMutation,
   useUsersQuery,
   useWeeklyGuestSelectionsQuery,
+  useWeeklyHolidaysQuery,
   useWeeklyNoSelectionsQuery,
   useWeeklyWithSelectionsQuery,
   useWeekScheduleQuery,
@@ -45,9 +60,20 @@ import { formatWeekDateRange, getDateFromISOWeek, getISOWeekAndYear } from '../.
 import { formatPendingUsersForClipboard } from '../../../utils/pendingUsersHelpers';
 import { FALLBACK_MEAL_IMAGE_URL } from '../../../helpers/mealDefaults';
 import type { User } from '../../../api/Services/UserServices';
-import type { WeeklyGuestSelectionItem, UserWithoutWeeklySelections } from '../../../api/Services/MealSelectionServices';
+import {
+  mealSelectionService,
+  type AutoSelectMealItem,
+  type AutoSelectResponse,
+  type CreateSelectionRequest,
+  type WeeklyGuestSelectionItem,
+  type UserWithoutWeeklySelections,
+} from '../../../api/Services/MealSelectionServices';
 import { DeleteGuestSelectionModal } from './DeleteGuestSelectionModal';
-import { ViewUserSelectionsModal } from './ViewUserSelectionsModal';
+import {
+  ViewUserSelectionsModal,
+  type WeeklySelectionItemDisplay,
+} from './ViewUserSelectionsModal';
+import { ManageSelectionsModal, WEEKDAYS } from './ManageSelectionsModal';
 import Tabs from '../../../components/Tabs/Tabs';
 import Checkbox from '../../../components/Checkbox/Checkbox';
 
@@ -68,9 +94,37 @@ export function SelectionStatus() {
   const [targetStatusToSet, setTargetStatusToSet] = useState<'ACTIVE' | 'CLOSED'>('CLOSED');
   const [isCopied, setIsCopied] = useState(false);
 
-  // Modals for guest selection deletion and user selection viewing
+  // Modals for guest selection deletion, user selection viewing, and manage selections
   const [deletingGuestItem, setDeletingGuestItem] = useState<WeeklyGuestSelectionItem | null>(null);
   const [viewingUser, setViewingUser] = useState<User | null>(null);
+  const [isManageSelectionsModalOpen, setIsManageSelectionsModalOpen] = useState(false);
+
+  // Manual Schedule Modal & Activation State
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [selectedMenuIdForSchedule, setSelectedMenuIdForSchedule] = useState<number | null>(null);
+
+  // User Notification State
+  const [notifyingUserId, setNotifyingUserId] = useState<number | null>(null);
+  const [isBatchNotifying, setIsBatchNotifying] = useState(false);
+
+  // Autoselect For User State & Modals
+  const [autoSelectingUserId, setAutoSelectingUserId] = useState<number | null>(null);
+  const [activeAutoSelectUser, setActiveAutoSelectUser] = useState<User | null>(null);
+  const [isAutoSelectConfirmOpen, setIsAutoSelectConfirmOpen] = useState(false);
+  const [isConfirmingAutoSelect, setIsConfirmingAutoSelect] = useState(false);
+  const [autoSelectDisplayItems, setAutoSelectDisplayItems] = useState<WeeklySelectionItemDisplay[]>([]);
+  const [autoSelectedByDayId, setAutoSelectedByDayId] = useState<Record<number, any>>({});
+  const [autoSelectedByDayName, setAutoSelectedByDayName] = useState<Record<string, any>>({});
+  const [savedAutoSelectionsByUser, setSavedAutoSelectionsByUser] = useState<
+    Record<
+      number,
+      {
+        displayItems: WeeklySelectionItemDisplay[];
+        dayIdMap: Record<number, any>;
+        dayNameMap: Record<string, any>;
+      }
+    >
+  >({});
 
   const [toastState, setToastState] = useState<{
     isOpen: boolean;
@@ -96,14 +150,25 @@ export function SelectionStatus() {
   const withSelectionsQuery = useWeeklyWithSelectionsQuery(targetDateString);
   const guestSelectionsQuery = useWeeklyGuestSelectionsQuery(targetDateString);
   const allUsersQuery = useUsersQuery();
+  const menusQuery = useMenusQuery({ enabled: isScheduleModalOpen });
+
+  const currentSchedule = weekScheduleQuery.data;
+  const currentMenuId = currentSchedule?.menu?.id ?? 0;
+  const menuDaysQuery = useMenuDaysQuery(currentMenuId);
+  const menuMealsQuery = useMenuMealsQuery(currentMenuId);
+  const holidaysQuery = useWeeklyHolidaysQuery(selectedWeek, selectedYear);
 
   // Mutations
   const updateScheduleMutation = useUpdateWeekScheduleMutation();
   const submitWeeklyMutation = useSubmitWeeklySelectionsMutation();
   const deleteGuestMutation = useDeleteGuestSelectionMutation();
   const bulkDeleteGuestMutation = useBulkDeleteGuestSelectionsMutation();
+  const createWeekScheduleMutation = useCreateWeekScheduleMutation();
+  const activateWeeklyMutation = useActivateWeeklySelectionsMutation();
+  const customNotifyMutation = useCustomNotifyMutation();
+  const adminOverrideMutation = useAdminOverrideSelectionsMutation();
+  const autoSelectMutation = useAutoSelectMutation();
 
-  const currentSchedule = weekScheduleQuery.data;
   const isScheduleActive = currentSchedule?.status === 'ACTIVE';
   const hasSchedule = Boolean(currentSchedule);
 
@@ -307,12 +372,348 @@ export function SelectionStatus() {
     }
   };
 
+  const menuDays = useMemo(() => (Array.isArray(menuDaysQuery.data) ? menuDaysQuery.data : []), [menuDaysQuery.data]);
+  const menuDayMeals = useMemo(() => (Array.isArray(menuMealsQuery.data) ? menuMealsQuery.data : []), [menuMealsQuery.data]);
+  const weeklyHolidays = useMemo(() => (Array.isArray(holidaysQuery.data) ? holidaysQuery.data : []), [holidaysQuery.data]);
+
+  const handleCreateSchedule = async () => {
+    if (!selectedMenuIdForSchedule) return;
+    try {
+      const newSchedule = await createWeekScheduleMutation.mutateAsync({
+        week: selectedWeek,
+        year: selectedYear,
+        menuId: selectedMenuIdForSchedule,
+      });
+
+      try {
+        await activateWeeklyMutation.mutateAsync({
+          weekNumber: selectedWeek,
+          year: selectedYear,
+          weekMenuScheduleId: newSchedule.id,
+        });
+      } catch {
+        // Non-blocking activation
+      }
+
+      showToast(
+        'success',
+        `Menu scheduled and activated for Week ${selectedWeek}!`,
+      );
+      setIsScheduleModalOpen(false);
+      void weekScheduleQuery.refetch();
+      void noSelectionsQuery.refetch();
+      void withSelectionsQuery.refetch();
+    } catch {
+      showToast('error', 'Failed to schedule menu. Please try again.');
+    }
+  };
+
+  const handleNotifyUser = async (user: User) => {
+    setNotifyingUserId(user.id);
+    try {
+      await customNotifyMutation.mutateAsync({
+        userIds: [user.id],
+        type: 'MEAL_UNSELECTED_REMINDER',
+        title: 'Meal Selection Reminder',
+        message: `Hi ${user.name.split(' ')[0]}, please remember to select your meals for Week ${selectedWeek}!`,
+      });
+      showToast('success', `Sent reminder notification to ${user.name}.`);
+    } catch {
+      showToast('error', `Failed to send reminder to ${user.name}.`);
+    } finally {
+      setNotifyingUserId(null);
+    }
+  };
+
+  const handleBatchNotifyUsers = async () => {
+    if (selectedUserIds.length === 0) return;
+    setIsBatchNotifying(true);
+    try {
+      await customNotifyMutation.mutateAsync({
+        userIds: selectedUserIds,
+        type: 'MEAL_UNSELECTED_REMINDER',
+        title: 'Meal Selection Reminder',
+        message: `Please remember to select your meals for Week ${selectedWeek}!`,
+      });
+      showToast('success', `Sent reminder notifications to ${selectedUserIds.length} users.`);
+      setSelectedUserIds([]);
+    } catch {
+      showToast('error', 'Failed to send batch notifications.');
+    } finally {
+      setIsBatchNotifying(false);
+    }
+  };
+
+  const handleAutoSelectForUser = async (user: User) => {
+    if (!currentSchedule) {
+      showToast('error', 'Please schedule a menu for this week first.');
+      return;
+    }
+    const targetMenuId = currentSchedule.menu?.id;
+    if (!targetMenuId) {
+      showToast('error', 'No menu found on the active schedule.');
+      return;
+    }
+
+    setAutoSelectingUserId(user.id);
+    let apiResult: AutoSelectResponse | null = null;
+    try {
+      if (typeof autoSelectMutation?.mutateAsync === 'function') {
+        apiResult = await autoSelectMutation.mutateAsync(targetMenuId);
+      } else {
+        apiResult = await mealSelectionService.autoSelect(targetMenuId);
+      }
+    } catch {
+      apiResult = null;
+    }
+
+    const holidaySet = new Set(
+      weeklyHolidays
+        .map((h) => h.dayName?.toUpperCase())
+        .filter((d): d is string => Boolean(d)),
+    );
+
+    const parsedByDayName: Record<string, any> = {};
+    const parsedByDayId: Record<number, any> = {};
+
+    const applyAutoSelectItem = (item: AutoSelectMealItem, explicitDayKey?: string) => {
+      const mDayId = item.menuDayId ?? item.menuDay?.id;
+      const matchedMenuDay = mDayId ? menuDays.find((d) => d.id === mDayId) : undefined;
+      const dayKey = (
+        explicitDayKey ||
+        item.menuDay?.day ||
+        item.dayName ||
+        item.day ||
+        matchedMenuDay?.day ||
+        ''
+      )
+        .toString()
+        .toUpperCase();
+
+      const dayMealId = item.dayMealId ?? item.dayMeal?.id ?? null;
+      const matchedDayMeal = dayMealId
+        ? menuDayMeals.find((dm) => dm.id === dayMealId)
+        : undefined;
+      const mealID =
+        item.mealID ?? item.dayMeal?.meal?.id ?? matchedDayMeal?.meal?.id ?? null;
+      const selectionType =
+        item.selectionType ||
+        (dayMealId || item.mealName || matchedDayMeal ? 'MEAL' : undefined);
+      const mealName =
+        item.mealName ||
+        item.dayMeal?.meal?.name ||
+        matchedDayMeal?.meal?.name ||
+        (selectionType === 'HOLIDAY'
+          ? 'Holiday'
+          : selectionType === 'UNAVAILABLE' || selectionType === 'NO_MEAL'
+            ? 'Unavailable'
+            : 'No selection');
+
+      if (dayKey) {
+        parsedByDayName[dayKey] = {
+          dayMealId,
+          mealID,
+          mealName,
+          mealImagePath:
+            item.mealImagePath ??
+            item.dayMeal?.meal?.imagePath ??
+            matchedDayMeal?.meal?.imagePath ??
+            null,
+          calories:
+            item.calories ??
+            item.dayMeal?.meal?.calories ??
+            matchedDayMeal?.meal?.calories ??
+            null,
+          selectionType,
+        };
+      }
+
+      if (mDayId) {
+        if (selectionType === 'HOLIDAY') {
+          parsedByDayId[mDayId] = 'HOLIDAY';
+        } else if (selectionType === 'UNAVAILABLE' || selectionType === 'NO_MEAL') {
+          parsedByDayId[mDayId] = 'UNAVAILABLE';
+        } else if (dayMealId) {
+          parsedByDayId[mDayId] = dayMealId;
+        }
+      }
+    };
+
+    if (apiResult) {
+      if (Array.isArray(apiResult)) {
+        for (const item of apiResult as AutoSelectMealItem[]) {
+          applyAutoSelectItem(item);
+        }
+      } else if (typeof apiResult === 'object') {
+        const recordObj = apiResult as Record<string, unknown>;
+        const sourceMap =
+          (recordObj.mealSelections as Record<string, AutoSelectMealItem>) ||
+          (Array.isArray(recordObj.selections) ? null : (recordObj as Record<string, AutoSelectMealItem>));
+
+        if (Array.isArray(recordObj.selections)) {
+          for (const item of recordObj.selections as AutoSelectMealItem[]) {
+            applyAutoSelectItem(item);
+          }
+        } else if (sourceMap) {
+          for (const [key, val] of Object.entries(sourceMap)) {
+            if (!val || typeof val !== 'object') continue;
+            applyAutoSelectItem(val, key);
+          }
+        }
+      }
+    }
+
+    // Default weekdays mapping
+    for (const dayName of WEEKDAYS) {
+      const dayUpper = dayName.toUpperCase();
+      const mDay = menuDays.find((d) => (d.day || '').toUpperCase() === dayUpper);
+      if (!mDay) continue;
+
+      if (parsedByDayName[dayUpper]) {
+        if (parsedByDayId[mDay.id] === undefined && parsedByDayName[dayUpper].dayMealId) {
+          parsedByDayId[mDay.id] = parsedByDayName[dayUpper].dayMealId;
+        }
+        continue;
+      }
+
+      if (holidaySet.has(dayUpper)) {
+        parsedByDayId[mDay.id] = 'HOLIDAY';
+        parsedByDayName[dayUpper] = {
+          mealName: 'Holiday',
+          selectionType: 'HOLIDAY',
+        };
+      } else {
+        const availableForDay = menuDayMeals.filter(
+          (dm) => dm.menuDayId === mDay.id && dm.isActive,
+        );
+        if (availableForDay.length > 0) {
+          const chosen = availableForDay[0];
+          parsedByDayId[mDay.id] = chosen.id;
+          parsedByDayName[dayUpper] = {
+            dayMealId: chosen.id,
+            mealID: chosen.meal?.id ?? null,
+            mealName: chosen.meal?.name || 'Meal',
+            mealImagePath: chosen.meal?.imagePath ?? null,
+            calories: chosen.meal?.calories ?? null,
+            selectionType: 'MEAL',
+          };
+        } else {
+          parsedByDayId[mDay.id] = 'UNAVAILABLE';
+          parsedByDayName[dayUpper] = {
+            mealName: 'Unavailable',
+            selectionType: 'UNAVAILABLE',
+          };
+        }
+      }
+    }
+
+    const displayList: WeeklySelectionItemDisplay[] = WEEKDAYS.map((dayName) => {
+      const meta = parsedByDayName[dayName.toUpperCase()];
+      return {
+        day: dayName,
+        mealName: meta?.mealName || 'No selection',
+        mealImagePath: meta?.mealImagePath ?? null,
+        calories: meta?.calories ?? null,
+        selectionType: meta?.selectionType,
+      };
+    });
+
+    setActiveAutoSelectUser(user);
+    setAutoSelectedByDayId(parsedByDayId);
+    setAutoSelectedByDayName(parsedByDayName);
+    setAutoSelectDisplayItems(displayList);
+    setSavedAutoSelectionsByUser((prev) => ({
+      ...prev,
+      [user.id]: {
+        displayItems: displayList,
+        dayIdMap: parsedByDayId,
+        dayNameMap: parsedByDayName,
+      },
+    }));
+    setAutoSelectingUserId(null);
+    setIsAutoSelectConfirmOpen(true);
+  };
+
+  const handleViewGeneratedSelections = (user: User) => {
+    const saved = savedAutoSelectionsByUser[user.id];
+    if (!saved) return;
+    setActiveAutoSelectUser(user);
+    setAutoSelectDisplayItems(saved.displayItems);
+    setAutoSelectedByDayId(saved.dayIdMap);
+    setAutoSelectedByDayName(saved.dayNameMap);
+    setIsAutoSelectConfirmOpen(true);
+  };
+
+  const handleEditAutoSelections = () => {
+    if (!activeAutoSelectUser) return;
+    setIsAutoSelectConfirmOpen(false);
+    navigate(
+      `/select-meal?forSomeone=true&userId=${activeAutoSelectUser.id}&week=${selectedWeek}&year=${selectedYear}`,
+      {
+        state: {
+          initialSelections: autoSelectedByDayId,
+          initialDaySelections: autoSelectedByDayName,
+        },
+      },
+    );
+  };
+
+  const handleConfirmAutoSelections = async () => {
+    if (!activeAutoSelectUser || !currentSchedule) return;
+    setIsConfirmingAutoSelect(true);
+    try {
+      const payload: CreateSelectionRequest[] = [];
+      for (const mDay of menuDays) {
+        const sel = autoSelectedByDayId[mDay.id];
+        if (sel === undefined) continue;
+        if (sel === 'HOLIDAY') {
+          payload.push({
+            dayMealId: null,
+            selectionType: 'HOLIDAY',
+            createdFor: activeAutoSelectUser.id,
+            weekMenuScheduleId: currentSchedule.id,
+            menuDayId: mDay.id,
+          });
+        } else if (sel === 'UNAVAILABLE') {
+          payload.push({
+            dayMealId: null,
+            selectionType: 'UNAVAILABLE',
+            createdFor: activeAutoSelectUser.id,
+            weekMenuScheduleId: currentSchedule.id,
+            menuDayId: mDay.id,
+          });
+        } else if (typeof sel === 'number') {
+          payload.push({
+            dayMealId: sel,
+            selectionType: 'MEAL',
+            createdFor: activeAutoSelectUser.id,
+            weekMenuScheduleId: currentSchedule.id,
+            menuDayId: mDay.id,
+          });
+        }
+      }
+
+      if (payload.length > 0) {
+        await adminOverrideMutation.mutateAsync(payload);
+        showToast('success', `Meal selections confirmed for ${activeAutoSelectUser.name}.`);
+        void noSelectionsQuery.refetch();
+        void withSelectionsQuery.refetch();
+      }
+      setIsAutoSelectConfirmOpen(false);
+    } catch {
+      showToast('error', 'Failed to confirm selections. Please try again.');
+    } finally {
+      setIsConfirmingAutoSelect(false);
+    }
+  };
+
   // Guest selection state and handlers
   const isGuestFetching = guestSelectionsQuery.isFetching && !guestSelectionsQuery.isLoading;
   const isGuestActionDisabled =
     deleteGuestMutation.isPending ||
     bulkDeleteGuestMutation.isPending ||
-    guestSelectionsQuery.isFetching;
+    guestSelectionsQuery.isFetching ||
+    allUsersQuery.isFetching;
 
   const singlePortionGuestItems = useMemo(
     () => filteredGuestSelections.filter((item) => item.guestCount === 1),
@@ -387,8 +788,7 @@ export function SelectionStatus() {
     weekScheduleQuery.isFetching ||
     noSelectionsQuery.isFetching ||
     withSelectionsQuery.isFetching ||
-    guestSelectionsQuery.isFetching ||
-    allUsersQuery.isFetching;
+    guestSelectionsQuery.isFetching;
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col bg-app-bg pb-28 text-text-primary font-sans">
@@ -455,22 +855,34 @@ export function SelectionStatus() {
               }
             />
 
-            <div className="flex items-center justify-end">
+            <div className="flex flex-row items-center justify-center gap-2 flex-wrap">
               {currentSchedule ? (
-                <Button
-                  variant={isScheduleActive ? 'danger' : 'primary'}
-                  icon={isScheduleActive ? <Lock size={16} /> : <Unlock size={16} />}
-                  label={isScheduleActive ? 'Close Selection' : 'Reopen Selection'}
-                  disabled={isUpdating || isLoading}
-                  pending={isUpdating}
-                  onClick={handleToggleClick}
-                />
+                <>
+                  <Button
+                    variant={isScheduleActive ? 'danger' : 'primary'}
+                    icon={isScheduleActive ? <Lock size={16} /> : <Unlock size={16} />}
+                    label={isScheduleActive ? 'Close Selection' : 'Reopen Selection'}
+                    disabled={isUpdating || isLoading}
+                    pending={isUpdating}
+                    onClick={handleToggleClick}
+                  />
+                  <Button
+                    type="button"
+                    variant='tertiary'
+                    icon={<Pen size={18}/>}
+                    data-testid="manage-selections-btn"
+                    aria-label="Manage Selections"
+                    title="Manage Selections"
+                    onClick={() => setIsManageSelectionsModalOpen(true)}
+                    className="flex h-10 w-10"
+                  />
+                </>
               ) : (
                 <Button
                   variant="primary"
                   icon={<Utensils size={16} />}
                   label="Schedule Menu"
-                  onClick={() => navigate('/admin/menu')}
+                  onClick={() => setIsScheduleModalOpen(true)}
                 />
               )}
             </div>
@@ -553,13 +965,25 @@ export function SelectionStatus() {
               </div>
 
               {filteredPendingUsers.length > 0 && (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <Button
                     variant={isAllSelected ? 'primary' : 'outline'}
                     size="sm"
                     onClick={handleToggleSelectAll}
                     label={isAllSelected ? 'Deselect All' : `Select All (${filteredPendingUsers.length})`}
                   />
+
+                  {selectedUserIds.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<Bell size={14} />}
+                      label={`Notify Selected (${selectedUserIds.length})`}
+                      pending={isBatchNotifying}
+                      disabled={isBatchNotifying}
+                      onClick={() => void handleBatchNotifyUsers()}
+                    />
+                  )}
 
                   <Button
                     variant="tertiary"
@@ -617,12 +1041,6 @@ export function SelectionStatus() {
                 <div className="max-h-[420px] overflow-y-auto divide-y divide-border overscroll-contain">
                   {filteredPendingUsers.map((user: UserWithoutWeeklySelections) => {
                     const isSelected = selectedUserIds.includes(user.id);
-                    const initials = user.name
-                      .split(' ')
-                      .map((n: string) => n[0])
-                      .slice(0, 2)
-                      .join('')
-                      .toUpperCase();
 
                     return (
                       <div
@@ -633,12 +1051,16 @@ export function SelectionStatus() {
                       >
                         <div className="flex items-center gap-3 min-w-0 flex-1">
                           <Checkbox
-                          checked={isSelected}
-                          onChange={() => handleToggleSelectUser(user.id)}
+                            checked={isSelected}
+                            onChange={() => handleToggleSelectUser(user.id)}
                           />
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-light text-primary font-bold text-xs sm:text-sm border border-primary/20">
-                            {initials || <Users size={16} />}
-                          </div>
+                          <Initials
+                            name={user.name}
+                            size="sm"
+                            rounded="full"
+                            variant="primary-light"
+                            fallbackIcon={<Users size={16} />}
+                          />
                           <div className="min-w-0 flex-1">
                             <h4 className="text-sm font-bold text-text-primary truncate">
                               {user.name}
@@ -646,17 +1068,53 @@ export function SelectionStatus() {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-end gap-2 self-end sm:self-center">
+                        <div className="flex flex-row items-center justify-center gap-1.5 self-end sm:self-center flex-wrap">
                           <Button
                             variant="outline"
                             size="sm"
-                            icon={<Utensils size={13} />}
-                            label="Select for User"
-                            onClick={() =>
-                              navigate(
-                                `/select-meal?forSomeone=true&userId=${user.id}&week=${selectedWeek}&year=${selectedYear}`,
-                              )
-                            }
+                            icon={<Bell size={13} />}
+                            aria-label={`Notify ${user.name}`}
+                            title={`Notify ${user.name}`}
+                            pending={notifyingUserId === user.id}
+                            disabled={notifyingUserId !== null}
+                            onClick={() => void handleNotifyUser(user as unknown as User)}
+                          />
+
+                          <ButtonCluster
+                            size="sm"
+                            buttons={[
+                              {
+                                key: 'autoselect',
+                                icon: <Sparkles size={13} />,
+                                'aria-label': `Auto Select for ${user.name}`,
+                                title: `Auto Select for ${user.name}`,
+                                isEnabled: autoSelectingUserId === null,
+                                pending: autoSelectingUserId === user.id,
+                                onClick: () => void handleAutoSelectForUser(user as unknown as User),
+                              },
+                              ...(savedAutoSelectionsByUser[user.id]
+                                ? [
+                                    {
+                                      key: 'view',
+                                      icon: <Eye size={13} />,
+                                      'aria-label': `View selections for ${user.name}`,
+                                      title: 'View selections',
+                                      onClick: () =>
+                                        handleViewGeneratedSelections(user as unknown as User),
+                                    },
+                                  ]
+                                : []),
+                              {
+                                key: 'manual',
+                                icon: <Utensils size={13} />,
+                                'aria-label': `Manual Select for ${user.name}`,
+                                title: `Manual Select for ${user.name}`,
+                                onClick: () =>
+                                  navigate(
+                                    `/select-meal?forSomeone=true&userId=${user.id}&week=${selectedWeek}&year=${selectedYear}`,
+                                  ),
+                              },
+                            ]}
                           />
                         </div>
                       </div>
@@ -723,22 +1181,19 @@ export function SelectionStatus() {
               ) : (
                 <div className="max-h-[420px] overflow-y-auto divide-y divide-border overscroll-contain">
                   {filteredSubmittedUsers.map((user: User) => {
-                    const initials = user.name
-                      .split(' ')
-                      .map((n: string) => n[0])
-                      .slice(0, 2)
-                      .join('')
-                      .toUpperCase();
-
                     return (
                       <div
                         key={user.id}
                         className="flex sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 hover:bg-surface-muted/60 transition-colors"
                       >
                         <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-light text-primary font-bold text-xs sm:text-sm border border-primary/20">
-                            {initials || <Users size={16} />}
-                          </div>
+                          <Initials
+                            name={user.name}
+                            size="md"
+                            rounded="full"
+                            variant="primary-light"
+                            fallbackIcon={<Users size={16} />}
+                          />
                           <div className="min-w-0 flex-1">
                             <h4 className="text-sm font-bold text-text-primary truncate">
                               {user.name}
@@ -746,29 +1201,28 @@ export function SelectionStatus() {
                           </div>
                         </div>
 
-                        <div className="flex items-center sm:self-center">
-                          <Button
-                            variant="tertiary"
-                            size="sm"
-                            icon={<Eye size={13} />}
-                            aria-label="View selections"
-                            className='rounded-r-none border-r-0'
-                            onClick={() => setViewingUser(user)}
-                          />
-
-                          <Button
-                            variant="tertiary"
-                            size="sm"
-                            icon={<Pencil size={13} />}
-                            
-                            className='rounded-l-none'
-                            onClick={() =>
-                              navigate(
-                                `/select-meal?forSomeone=true&userId=${user.id}&week=${selectedWeek}&year=${selectedYear}`,
-                              )
-                            }
-                          />
-                        </div>
+                        <ButtonCluster
+                          size="sm"
+                          buttons={[
+                            {
+                              key: 'view',
+                              icon: <Eye size={13} />,
+                              'aria-label': 'View selections',
+                              title: 'View selections',
+                              onClick: () => setViewingUser(user),
+                            },
+                            {
+                              key: 'edit',
+                              icon: <Pencil size={13} />,
+                              'aria-label': `Edit for ${user.name}`,
+                              title: `Edit for ${user.name}`,
+                              onClick: () =>
+                                navigate(
+                                  `/select-meal?forSomeone=true&userId=${user.id}&week=${selectedWeek}&year=${selectedYear}`,
+                                ),
+                            },
+                          ]}
+                        />
                       </div>
                     );
                   })}
@@ -902,9 +1356,6 @@ export function SelectionStatus() {
                           ? 'Holiday'
                           : 'Unavailable';
 
-                      const imagePath =
-                        item.dayMeal?.meal?.imagePath || FALLBACK_MEAL_IMAGE_URL;
-
                       const createdByName = item.createdByUser?.name;
                       const isSelected = selectedGuestIds.includes(item.id);
 
@@ -915,63 +1366,49 @@ export function SelectionStatus() {
                             isGuestActionDisabled ? 'opacity-70 pointer-events-none' : ''
                           }`}
                         >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="flex flex-row items-center justify-between gap-3 min-w-0 w-full">
+                            
+                            <div className='flex flex-row gap-4'>
                             {item.guestCount === 1 ? (
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSelectGuest(item.id)}
-                                disabled={isGuestActionDisabled}
-                                className="cursor-pointer shrink-0"
-                                aria-label={`Select guest meal ${mealName}`}
-                              >
-                                <div
-                                  className={`flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded border transition-colors ${
-                                    isSelected
-                                      ? 'border-primary bg-primary text-white'
-                                      : 'border-border bg-surface hover:border-border-hover'
-                                  }`}
-                                >
-                                  {isSelected && <Check size={12} strokeWidth={3} />}
-                                </div>
-                              </button>
+                              <Checkbox
+                              checked={isSelected}
+                              onChange={() => handleToggleSelectGuest(item.id)}
+                              disabled={isGuestActionDisabled}
+                              aria-label={`Select guest meal ${mealName}`}
+                              />
                             ) : (
                               <div className="w-4 sm:w-5 shrink-0" />
                             )}
 
-                            <span className="w-12 sm:w-14 text-xs font-bold text-text-secondary uppercase shrink-0">
+                          <div className='flex flex-col'>
+                            <span className="w-12 text-xs font-bold text-text-secondary uppercase shrink-0">
                               {dayName.slice(0, 3)}
                             </span>
 
-                            {item.selectionType === 'MEAL' && (
-                              <img
-                                src={imagePath}
-                                alt={mealName}
-                                className="h-10 w-10 shrink-0 rounded-lg object-cover bg-surface-muted border border-border/50"
-                              />
-                            )}
-
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className="text-sm font-bold text-text-primary truncate">
+                                <h4 className="text-sm font-bold text-text-primary whitespace-nowrap truncate">
                                   {mealName}
                                 </h4>
                                 <Badge
                                   variant="secondary"
                                   size="xs"
-                                  label={`${item.guestCount} ${item.guestCount === 1 ? 'portion' : 'portions'}`}
+                                  label={`${item.guestCount}`}
                                 />
                               </div>
                               {createdByName && (
                                 <span className="text-xs text-text-muted block truncate">
-                                  Requested by: {createdByName}
+                                  Created by: {createdByName}
                                 </span>
                               )}
                             </div>
-                          </div>
-
-                          <div className="flex items-center justify-end gap-2 self-end sm:self-center">
-                            <button
+                              </div>
+                            </div>
+                            <Button
                               type="button"
+                              iconOnly
+                              icon={<X size={15} strokeWidth={2.5} />}
+                              variant='danger'
                               onClick={() => handleGuestDeleteClick(item)}
                               disabled={isGuestActionDisabled}
                               aria-label={`Delete guest selection for ${mealName}`}
@@ -980,10 +1417,7 @@ export function SelectionStatus() {
                                   ? 'Choose portions to remove'
                                   : 'Delete this guest selection'
                               }
-                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-danger/20 bg-danger-light text-danger hover:bg-danger hover:text-white transition-colors cursor-pointer shadow-2xs disabled:opacity-40"
-                            >
-                              <X size={15} strokeWidth={2.5} />
-                            </button>
+                            />
                           </div>
                         </div>
                       );
@@ -1028,11 +1462,11 @@ export function SelectionStatus() {
         {activeTab === 'guests' && selectedGuestIds.length > 0 && (
           <div className="sticky bottom-4 z-30 mx-auto w-full max-w-2xl rounded-2xl border border-danger/20 bg-surface/95 text-text-primary p-3.5 sm:p-4 shadow-xl backdrop-blur-md flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-danger text-white text-xs font-bold">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-600 text-white text-xs font-bold">
                 {selectedGuestIds.length}
               </span>
               <span>
-                guest meal{selectedGuestIds.length === 1 ? '' : 's'} selected
+                Meal{selectedGuestIds.length === 1 ? '' : 's'} selected
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -1049,7 +1483,7 @@ export function SelectionStatus() {
                 disabled={isGuestActionDisabled}
                 pending={bulkDeleteGuestMutation.isPending}
                 icon={<Trash2 size={14} />}
-                label={`Delete Selected (${selectedGuestIds.length})`}
+                label={`Delete`}
                 onClick={() => setIsBulkGuestDeleteModalOpen(true)}
               />
             </div>
@@ -1138,7 +1572,7 @@ export function SelectionStatus() {
               onClick={handleConfirmStatusChange}
               disabled={isUpdating}
               pending={isUpdating}
-              label={targetStatusToSet === 'CLOSED' ? 'Yes, Close Selection' : 'Yes, Reopen Selection'}
+              label={'Confirm'}
             />
           </div>
         </div>
@@ -1161,6 +1595,97 @@ export function SelectionStatus() {
         targetDateString={targetDateString}
         selectedWeek={selectedWeek}
         selectedYear={selectedYear}
+      />
+
+      {/* Auto Select Review & Confirm Modal */}
+      <ViewUserSelectionsModal
+        isOpen={isAutoSelectConfirmOpen}
+        onClose={() => setIsAutoSelectConfirmOpen(false)}
+        customTitle={`Confirm Meals for ${activeAutoSelectUser?.name || 'User'}`}
+        customSubtitle="Please confirm the food choices"
+        directSelections={autoSelectDisplayItems}
+        showEditButton
+        onEdit={handleEditAutoSelections}
+        confirmButton={{
+          label: 'Confirm & Save',
+          onClick: handleConfirmAutoSelections,
+          isLoading: isConfirmingAutoSelect,
+          disabled: isConfirmingAutoSelect,
+        }}
+        showCancelButton
+      />
+
+      {/* Schedule Week Menu Schedule Modal */}
+      <Modal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+        variant="center"
+        showCloseButton={!createWeekScheduleMutation.isPending}
+      >
+        <div className="p-5 font-sans text-text-primary flex flex-col gap-4">
+          <div className="border-b border-border pb-3">
+            <h3 className="text-base font-bold text-text-primary">
+              Schedule Menu for Week {selectedWeek} ({selectedYear})
+            </h3>
+            <p className="text-xs text-text-secondary mt-1">
+              Select a menu template to schedule and activate for{' '}
+              {formatWeekDateRange(selectedWeek, selectedYear)}.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="text-xs font-semibold text-text-secondary">
+              Available Menus
+            </label>
+            <select
+              value={selectedMenuIdForSchedule ?? ''}
+              onChange={(e) => setSelectedMenuIdForSchedule(Number(e.target.value))}
+              className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+            >
+              <option value="" disabled>Select a menu to schedule...</option>
+              {(menusQuery.data ?? []).map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+            <Button
+              variant="outline"
+              size="sm"
+              label="Cancel"
+              disabled={createWeekScheduleMutation.isPending}
+              onClick={() => setIsScheduleModalOpen(false)}
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              label="Schedule & Activate"
+              disabled={!selectedMenuIdForSchedule || createWeekScheduleMutation.isPending}
+              pending={createWeekScheduleMutation.isPending}
+              onClick={() => void handleCreateSchedule()}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Manage Selections Modal */}
+      <ManageSelectionsModal
+        isOpen={isManageSelectionsModalOpen}
+        onClose={() => {
+          setIsManageSelectionsModalOpen(false);
+          void noSelectionsQuery.refetch();
+          void withSelectionsQuery.refetch();
+          void guestSelectionsQuery.refetch();
+        }}
+        selectedWeek={selectedWeek}
+        selectedYear={selectedYear}
+        schedule={currentSchedule}
+        targetDateString={targetDateString}
+        guestSelections={rawGuestSelections}
+        onShowToast={showToast}
       />
 
       {/* Bottom Toast Notifications */}
