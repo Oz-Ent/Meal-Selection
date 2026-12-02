@@ -1,25 +1,16 @@
-import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Recaps, RecapCard } from './Recaps';
 import type { RecapSlideCard, TasteProfileRecapResponse } from '../../api/Services/TasteProfileServices';
-
-jest.mock('swiper/react', () => ({
-  Swiper: ({ children, className }: { children?: ReactNode; className?: string }) => (
-    <div data-testid="recap-swiper" className={className}>
-      {children}
-    </div>
-  ),
-  SwiperSlide: ({ children, className }: { children?: ReactNode; className?: string }) => (
-    <div data-testid="recap-swiper-slide" className={className}>
-      {children}
-    </div>
-  ),
-}));
 
 jest.mock('../../components/BottomNavbar/BottomNavbar', () => ({
   BottomNavbar: () => <nav data-testid="bottom-navbar">BottomNavbar</nav>,
 }));
+
+// jsdom has no canvas; the scratch card falls back to its reveal button
+beforeAll(() => {
+  jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+});
 
 let mockRecapData: TasteProfileRecapResponse | undefined = undefined;
 let mockRecapLoading = false;
@@ -141,88 +132,131 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
     expect(screen.getByTestId('recap-loading')).toBeInTheDocument();
   });
 
-  it('renders swipable multi-card story deck with peeking cards and navigates through slides', () => {
+  const renderPage = () =>
     render(
-      <MemoryRouter>
-        <Recaps />
+      <MemoryRouter initialEntries={['/recaps']}>
+        <Routes>
+          <Route path="/recaps" element={<Recaps />} />
+          <Route path="/activities" element={<p>Home screen</p>} />
+        </Routes>
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(/What A Year You've Had/i)).toBeInTheDocument();
-    expect(screen.getByTestId('recap-story-deck')).toBeInTheDocument();
-    expect(screen.getByTestId('recap-swiper')).toBeInTheDocument();
-    expect(screen.getAllByTestId('recap-swiper-slide')).toHaveLength(4);
+  const stage = () => screen.getByTestId('wrapped-stage');
 
-    // Slide 1 is active (`scale-100 opacity-100`), Slide 2 peeks (`scale-[0.93] opacity-75`)
-    const slide1 = screen.getByTestId('recap-slide-overview');
-    const slide2 = screen.getByTestId('recap-slide-personality');
-    expect(slide1).toHaveAttribute('data-active', 'true');
-    expect(slide2).toHaveAttribute('data-active', 'false');
+  it('opens the full-screen Wrapped player on the intro scene', () => {
+    renderPage();
 
-    // Navigate to Slide 2 via progress segment
-    fireEvent.click(screen.getByTestId('recap-progress-segment-1'));
-    expect(slide2).toHaveAttribute('data-active', 'true');
-
-    // Jump directly to Slide 4 (Taste Twin) via progress bar segment
-    fireEvent.click(screen.getByTestId('recap-progress-segment-3'));
-    const slide4 = screen.getByTestId('recap-slide-taste_twin');
-    expect(slide4).toHaveAttribute('data-active', 'true');
-  });
-
-  it('renders story deck with progress bar segments and interactive slide controls', () => {
-    render(
-      <MemoryRouter>
-        <Recaps />
-      </MemoryRouter>,
-    );
-
-    expect(screen.getByTestId('recap-story-deck')).toBeInTheDocument();
+    expect(screen.getByTestId('wrapped-player')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /Edziban Wrapped/i })).toBeInTheDocument();
+    expect(stage()).toHaveAttribute('data-scene', 'intro');
+    // intro + 4 cards + finale
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
     expect(screen.getByTestId('recap-progress-segment-0')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('recap-progress-segment-1')).toHaveAttribute('aria-selected', 'false');
-
-    // Clicking segment updates active segment
-    fireEvent.click(screen.getByTestId('recap-progress-segment-1'));
-    expect(screen.getByTestId('recap-progress-segment-1')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('recap-progress-segment-0')).toHaveAttribute('aria-selected', 'false');
   });
 
-  it('auto-scrolls with time and ends at the final slide', () => {
+  it('plays the plate-count guessing game and reveals the real total', () => {
+    renderPage();
+    fireEvent.click(screen.getByTestId('wrapped-next'));
+
+    expect(stage()).toHaveAttribute('data-scene', 'OVERVIEW');
+    expect(screen.getByTestId('wrapped-scene-overview-guess')).toBeInTheDocument();
+    expect(screen.getByTestId('wrapped-guess-142')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('wrapped-guess-142'));
+    expect(screen.getByTestId('wrapped-guess-verdict')).toHaveTextContent(/Nailed it/i);
+    expect(screen.getByTestId('wrapped-total-meals')).toHaveAttribute('aria-label', '142');
+  });
+
+  it('jumps between pages via the progress segments and the keyboard', () => {
+    renderPage();
+
+    fireEvent.click(screen.getByTestId('recap-progress-segment-3'));
+    expect(screen.getByTestId('recap-progress-segment-3')).toHaveAttribute('aria-selected', 'true');
+    expect(stage()).toHaveAttribute('data-scene', 'TOP_MEAL');
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(stage()).toHaveAttribute('data-scene', 'PERSONALITY');
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(stage()).toHaveAttribute('data-scene', 'TOP_MEAL');
+  });
+
+  it('auto-advances, but waits on interactive scenes until the viewer answers', () => {
     jest.useFakeTimers();
     try {
-      render(
-        <MemoryRouter>
-          <Recaps />
-        </MemoryRouter>,
-      );
+      renderPage();
 
-      expect(screen.getByTestId('recap-progress-segment-0')).toHaveAttribute('aria-selected', 'true');
-
-      // Advance by 4500ms
       act(() => {
-        jest.advanceTimersByTime(4500);
+        jest.advanceTimersByTime(6200);
       });
-      expect(screen.getByTestId('recap-progress-segment-1')).toHaveAttribute('aria-selected', 'true');
+      expect(stage()).toHaveAttribute('data-scene', 'OVERVIEW');
 
-      // Advance to slide 2
+      // The guess scene is gated: no amount of waiting moves it on
       act(() => {
-        jest.advanceTimersByTime(4500);
+        jest.advanceTimersByTime(30000);
       });
-      expect(screen.getByTestId('recap-progress-segment-2')).toHaveAttribute('aria-selected', 'true');
+      expect(stage()).toHaveAttribute('data-scene', 'OVERVIEW');
 
-      // Advance to final slide (index 3)
+      fireEvent.click(screen.getByTestId('wrapped-guess-142'));
       act(() => {
-        jest.advanceTimersByTime(4500);
+        jest.advanceTimersByTime(9200);
       });
-      expect(screen.getByTestId('recap-progress-segment-3')).toHaveAttribute('aria-selected', 'true');
-
-      // Advancing further keeps it at the final slide (auto scroll ends)
-      act(() => {
-        jest.advanceTimersByTime(9000);
-      });
-      expect(screen.getByTestId('recap-progress-segment-3')).toHaveAttribute('aria-selected', 'true');
+      expect(stage()).toHaveAttribute('data-scene', 'PERSONALITY');
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('pauses the story from the pause button', () => {
+    jest.useFakeTimers();
+    try {
+      renderPage();
+      fireEvent.click(screen.getByTestId('wrapped-pause'));
+      expect(screen.getByTestId('wrapped-paused')).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(20000);
+      });
+      expect(stage()).toHaveAttribute('data-scene', 'intro');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('reveals the taste twin from the scratch card fallback button', () => {
+    renderPage();
+    fireEvent.click(screen.getByTestId('recap-progress-segment-4'));
+
+    expect(stage()).toHaveAttribute('data-scene', 'TASTE_TWIN');
+    expect(screen.queryByTestId('wrapped-twin-name')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('wrapped-twin-reveal'));
+    expect(screen.getByTestId('wrapped-twin-name')).toHaveTextContent('Fritz Adomako');
+    expect(screen.getByTestId('wrapped-twin-similarity')).toHaveAttribute('aria-label', '88%');
+    expect(screen.getByText(/Both obsessed with Waakye/i)).toBeInTheDocument();
+  });
+
+  it('ends on a shareable poster and closes back to home', () => {
+    renderPage();
+    fireEvent.click(screen.getByTestId('recap-progress-segment-5'));
+
+    expect(screen.getByTestId('wrapped-scene-finale')).toBeInTheDocument();
+    const poster = screen.getByTestId('wrapped-poster');
+    expect(poster).toHaveTextContent('142');
+    expect(poster).toHaveTextContent('The Loyalist');
+    expect(poster).toHaveTextContent('Jollof Rice & Grilled Chicken');
+    expect(poster).toHaveTextContent('Fritz Adomako');
+    expect(screen.getByTestId('wrapped-share')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('wrapped-done'));
+    expect(screen.getByText('Home screen')).toBeInTheDocument();
+  });
+
+  it('closes on Escape', () => {
+    renderPage();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText('Home screen')).toBeInTheDocument();
   });
 
   it('supports custom colors prop on RecapCard', () => {

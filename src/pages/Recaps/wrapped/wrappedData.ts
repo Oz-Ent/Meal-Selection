@@ -1,0 +1,228 @@
+import type {
+  RecapCardCategory,
+  RecapOfficeCrownMetadata,
+  RecapPersonalityCohortItem,
+  RecapSlideCard,
+  RecapTasteOppositeMetadata,
+  RecapTasteTwinMetadata,
+  RecapTopMealItem,
+} from '../../../api/Services/TasteProfileServices';
+import { getPersonalityTheme, normalizePersonalityKey } from '../recapUtils';
+
+/* ------------------------------------------------------------------
+ * Scene list
+ * ------------------------------------------------------------------ */
+
+export type WrappedScene =
+  | { kind: 'intro'; id: 'intro' }
+  | { kind: 'card'; id: string; slide: RecapSlideCard }
+  | { kind: 'finale'; id: 'finale' };
+
+export function buildSceneList(cards: RecapSlideCard[]): WrappedScene[] {
+  const ordered = [...cards].sort((a, b) => a.slideOrder - b.slideOrder);
+  return [
+    { kind: 'intro', id: 'intro' },
+    ...ordered.map((slide) => ({ kind: 'card' as const, id: slide.id, slide })),
+    { kind: 'finale', id: 'finale' },
+  ];
+}
+
+/* ------------------------------------------------------------------
+ * Safe metadata readers — the API returns `metadata` as unknown
+ * ------------------------------------------------------------------ */
+
+export function toNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value.replace(/,/g, ''));
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function asObject<T>(metadata: unknown): Partial<T> | null {
+  return metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+    ? (metadata as Partial<T>)
+    : null;
+}
+
+export const readCohort = (slide?: RecapSlideCard): RecapPersonalityCohortItem[] =>
+  slide && Array.isArray(slide.metadata) ? (slide.metadata as RecapPersonalityCohortItem[]) : [];
+
+export const readTopMeals = (slide?: RecapSlideCard): RecapTopMealItem[] =>
+  slide && Array.isArray(slide.metadata) ? (slide.metadata as RecapTopMealItem[]) : [];
+
+export const readTwin = (slide?: RecapSlideCard) =>
+  asObject<RecapTasteTwinMetadata>(slide?.metadata);
+
+export const readOpposite = (slide?: RecapSlideCard) =>
+  asObject<RecapTasteOppositeMetadata>(slide?.metadata);
+
+export const readCrown = (slide?: RecapSlideCard) =>
+  asObject<RecapOfficeCrownMetadata>(slide?.metadata);
+
+export function findCard(
+  cards: RecapSlideCard[],
+  category: RecapCardCategory,
+): RecapSlideCard | undefined {
+  return cards.find((card) => card.category === category);
+}
+
+/* ------------------------------------------------------------------
+ * Year summary (feeds the finale + share poster)
+ * ------------------------------------------------------------------ */
+
+export interface WrappedSummary {
+  year: number;
+  firstName: string | null;
+  totalMeals: number | null;
+  officeAverage: number | null;
+  personalityKey: string | null;
+  personalityLabel: string | null;
+  personalityTitle: string | null;
+  personalityColor: string;
+  topMeals: RecapTopMealItem[];
+  twinName: string | null;
+  twinSimilarity: number | null;
+  oppositeName: string | null;
+  spice: string | null;
+  bestRank: { label: string; rank: number; total: number } | null;
+}
+
+export function getFirstName(name?: string | null): string | null {
+  if (!name) return null;
+  const first = name.trim().split(/\s+/)[0];
+  return first ? first : null;
+}
+
+export function getPersonalityKeyFromSlide(slide?: RecapSlideCard): string | null {
+  if (!slide) return null;
+  const fromCohort = readCohort(slide).find((item) => item.isUser)?.type;
+  const raw = fromCohort ?? slide.value;
+  const key = normalizePersonalityKey(raw as string);
+  return key || null;
+}
+
+export function buildSummary(
+  cards: RecapSlideCard[],
+  year: number,
+  userName?: string | null,
+): WrappedSummary {
+  const overview = findCard(cards, 'OVERVIEW');
+  const personality = findCard(cards, 'PERSONALITY');
+  const topMeal = findCard(cards, 'TOP_MEAL');
+  const twin = findCard(cards, 'TASTE_TWIN');
+  const opposite = findCard(cards, 'TASTE_OPPOSITE');
+  const spice = findCard(cards, 'SPICE');
+
+  const personalityKey = getPersonalityKeyFromSlide(personality);
+  const personalityTheme = personalityKey ? getPersonalityTheme(personalityKey) : null;
+
+  let topMeals = readTopMeals(topMeal);
+  if (topMeals.length === 0 && topMeal) {
+    topMeals = [
+      { id: 0, name: topMeal.title, count: toNumber(topMeal.value) ?? 0, imageUrl: null },
+    ];
+  }
+
+  // Best office placement across every ranked card — bragging rights for the poster
+  const ranked = cards
+    .filter(
+      (card) =>
+        card.rank !== null &&
+        card.rank > 0 &&
+        card.totalParticipants > 1 &&
+        card.category !== 'OFFICE_CROWN' && // that rank belongs to the meal, not the viewer
+        card.category !== 'TASTE_TWIN' &&
+        card.category !== 'TASTE_OPPOSITE' &&
+        card.category !== 'PERSONALITY' &&
+        card.category !== 'PERSONALITY_MAP',
+    )
+    .sort((a, b) => (a.rank ?? 0) / a.totalParticipants - (b.rank ?? 0) / b.totalParticipants);
+  const best = ranked[0];
+
+  return {
+    year,
+    firstName: getFirstName(userName),
+    totalMeals: toNumber(overview?.value),
+    officeAverage: toNumber(overview?.officeAverage),
+    personalityKey,
+    personalityLabel: personalityTheme?.label ?? (personality ? String(personality.value) : null),
+    personalityTitle: personality?.title ?? null,
+    personalityColor: personalityTheme?.primaryColor ?? '#E7B766',
+    topMeals,
+    twinName: readTwin(twin)?.name ?? null,
+    twinSimilarity: toNumber(twin?.value),
+    oppositeName: readOpposite(opposite)?.name ?? null,
+    spice: spice
+      ? `${spice.value}${spice.unit && spice.unit !== '%' ? ` ${spice.unit}` : spice.unit}`
+      : null,
+    bestRank: best
+      ? {
+          label: CATEGORY_SHORT_LABELS[best.category] ?? best.subtitle ?? best.title,
+          rank: best.rank as number,
+          total: best.totalParticipants,
+        }
+      : null,
+  };
+}
+
+export const CATEGORY_SHORT_LABELS: Partial<Record<RecapCardCategory, string>> = {
+  OVERVIEW: 'Plates cleared',
+  TOP_MEAL: 'Top-meal superfan',
+  OFFICE_CROWN: 'Crown loyalist',
+  PROTEIN_CHAMPION: 'Protein champion',
+  CONTRARIAN: 'Hidden-gem hunter',
+  LOYALTY: 'Meal loyalty',
+  EXPLORER: 'Menu explorer',
+  SWALLOW: 'Swallow champion',
+  SPICE: 'Spice tolerance',
+};
+
+/* ------------------------------------------------------------------
+ * Guess game — deterministic so the same user always sees the same choices
+ * ------------------------------------------------------------------ */
+
+export function buildGuessOptions(answer: number): number[] {
+  const low = Math.max(1, Math.round(answer * 0.58));
+  const high = Math.round(answer * 1.47) + 1;
+  const options = Array.from(new Set([low, answer, high]));
+  // Rotate by a value derived from the answer so the correct one isn't always in the middle
+  const shift = answer % options.length;
+  return [...options.slice(shift), ...options.slice(0, shift)];
+}
+
+export function guessVerdict(guess: number, answer: number): string {
+  if (guess === answer) return 'Nailed it. You know yourself.';
+  if (guess < answer) return 'Way more than you thought.';
+  return 'Not quite… the appetite was humbler.';
+}
+
+/* ------------------------------------------------------------------
+ * Formatting
+ * ------------------------------------------------------------------ */
+
+export function formatCount(value: number): string {
+  return new Intl.NumberFormat('en-US').format(Math.round(value));
+}
+
+export function ordinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+/** A seeded pseudo-random number in [0, 1) — keeps confetti & pin layouts stable between renders. */
+export function seeded(index: number, salt = 1): number {
+  const x = Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}

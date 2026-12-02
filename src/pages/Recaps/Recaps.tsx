@@ -1,136 +1,112 @@
-import { useMemo, useRef, useState } from 'react';
+import { useContext, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Swiper as SwiperType } from 'swiper';
 import { ArrowLeft, Sparkles } from 'lucide-react';
 import { NavBar } from '../../components/NavBar/NavBar';
 import { BottomNavbar } from '../../components/BottomNavbar/BottomNavbar';
 import Button from '../../components/Button/Button';
-import LoadingSpinner from '../../components/LoadingSpinner/LoadingSpinner';
 import * as apiQueries from '../../api/useApiQueries';
-import type { RecapCardCategory } from '../../api/Services/TasteProfileServices';
-import { RecapStoryDeck } from './RecapStoryDeck';
-import {
-  CATEGORY_THEMES,
-  getRankBadgeMeta,
-  type RecapCardTheme,
-} from './recapUtils';
+import { AuthContext } from '../Auth/AuthContext/AuthContext';
+import { WrappedPlayer } from './wrapped/WrappedPlayer';
+import { DEMO_RECAP } from './wrapped/demoRecap';
+import './wrapped/wrapped.css';
 
 export { RecapCard, type RecapCardProps } from './RecapCard';
-export { RecapStoryDeck, type RecapStoryDeckProps } from './RecapStoryDeck';
-export { CATEGORY_THEMES, getRankBadgeMeta, type RecapCardTheme };
+export { WrappedPlayer, type WrappedPlayerProps } from './wrapped/WrappedPlayer';
 
-export interface RecapsProps {
-  cardColors?: Partial<Record<RecapCardCategory, Partial<RecapCardTheme>>>;
+/** `?demo=wrapped` on a local dev host plays the full demo story without needing real data. */
+function isLocalDemo(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  const isLocal = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost');
+  return isLocal && new URLSearchParams(window.location.search).get('demo') === 'wrapped';
 }
 
-export function Recaps({ cardColors }: RecapsProps = {}) {
-  const navigate = useNavigate();
-  const currentYear = useMemo(() => new Date().getFullYear(), []);
-  const [selectedYear] = useState<number>(currentYear);
-  const [activeSlideIndex, setActiveSlideIndex] = useState<number>(0);
-  const swiperRef = useRef<SwiperType | null>(null);
-
-  const recapQuery =
-    typeof apiQueries.useTasteProfileRecapQuery === 'function'
-      ? apiQueries.useTasteProfileRecapQuery({ year: selectedYear })
-      : undefined;
-
-  const recapData = recapQuery?.data;
-  const isLoading = Boolean(recapQuery?.isLoading);
-  const isError = Boolean(recapQuery?.isError);
-
-  const slides = useMemo(
-    () =>
-      Array.isArray(recapData?.cards)
-        ? [...recapData.cards].sort((a, b) => a.slideOrder - b.slideOrder)
-        : [],
-    [recapData],
-  );
-
-  const safeSlideIndex =
-    slides.length > 0 ? Math.min(activeSlideIndex, slides.length - 1) : 0;
-
-  const goToSlide = (targetIndex: number) => {
-    const clamped = Math.max(0, Math.min(slides.length - 1, targetIndex));
-    setActiveSlideIndex(clamped);
-    swiperRef.current?.slideTo(clamped);
-  };
-
+function CookingLoader() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col bg-app-bg pb-28 text-text-primary font-sans">
-      <NavBar title={`Taste Recap`} backUrl="/activities" />
+    <div
+      data-testid="recap-loading"
+      role="status"
+      className="wr-root fixed inset-0 z-[100] flex flex-col items-center justify-center gap-6 bg-[#06281b] px-6 text-center text-[#F7F3E8]"
+    >
+      <div className="relative" aria-hidden="true">
+        <div className="absolute -top-10 left-1/2 flex -translate-x-1/2 gap-3">
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="wr-steam block h-8 w-1.5 rounded-full bg-white/60"
+              style={{ animationDelay: `${i * 0.4}s` }}
+            />
+          ))}
+        </div>
+        <div className="wr-float text-7xl">🍲</div>
+      </div>
+      <div>
+        <p className="wr-display text-3xl">Cooking up your year…</p>
+        <p className="mt-2 text-sm text-[#F7F3E8]/70">Counting plates, weighing peppers, judging your choices.</p>
+      </div>
+    </div>
+  );
+}
 
-      <div className="px-4 sm:px-6 h-full pt-4 flex-1 flex flex-col gap-5">
-        {isLoading ? (
-          <div
-            data-testid="recap-loading"
-            className="flex min-h-80 w-full flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-surface p-8 shadow-2xs"
-            role="status"
-          >
-            <div className="h-9 w-9">
-              <LoadingSpinner />
-            </div>
-            <p className="text-sm font-medium text-text-secondary">
-              Generating your personalized taste recap...
-            </p>
-          </div>
-        ) : isError || !recapData || slides.length === 0 ? (
+export function Recaps() {
+  const navigate = useNavigate();
+  const auth = useContext(AuthContext);
+  const year = useMemo(() => new Date().getFullYear(), []);
+  const demo = useMemo(() => isLocalDemo(), []);
+
+  const recapQuery = apiQueries.useTasteProfileRecapQuery({ year }, { enabled: !demo });
+
+  const recapData = demo ? DEMO_RECAP : recapQuery?.data;
+  const isLoading = !demo && Boolean(recapQuery?.isLoading);
+  const isError = !demo && Boolean(recapQuery?.isError);
+  const cards = Array.isArray(recapData?.cards) ? recapData.cards : [];
+
+  const close = () => navigate('/activities');
+
+  if (isLoading) return <CookingLoader />;
+
+  if (isError || cards.length === 0) {
+    return (
+      <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col bg-app-bg pb-28 text-text-primary font-sans">
+        <NavBar title="Edziban Wrapped" backUrl="/activities" />
+        <div className="flex flex-1 flex-col px-4 pt-4 sm:px-6">
           <div
             data-testid="recap-empty-state"
-            className="mx-auto my-auto w-full max-w-md rounded-2xl border border-border bg-surface p-8 text-center shadow-2xs flex flex-col items-center gap-4"
+            className="mx-auto my-auto flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-8 text-center shadow-2xs"
           >
-            <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-light text-primary border border-primary/20">
+            <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/20 bg-primary-light text-primary">
               <Sparkles size={28} />
             </div>
-
             <div className="space-y-1.5">
-              <h1 className="text-lg sm:text-xl font-bold text-text-primary">
-                Recap Not Ready Yet
-              </h1>
-              <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
-                Keep selecting your weekly meals to unlock your personalized Taste Profile Recap and office rankings!
+              <h1 className="text-lg font-bold text-text-primary sm:text-xl">Your Wrapped is still cooking</h1>
+              <p className="text-xs leading-relaxed text-text-secondary sm:text-sm">
+                Keep selecting your weekly meals to unlock your {year} Wrapped: your taste personality, your taste
+                twin and where you rank in the office.
               </p>
             </div>
-
             <div className="pt-2">
               <Button
                 variant="primary"
                 size="sm"
                 icon={<ArrowLeft size={16} />}
                 label="Back to Home"
-                onClick={() => navigate('/activities')}
+                onClick={close}
               />
             </div>
           </div>
-        ) : (
-          <>
-            {/* Top Mode Bar & User Summary */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 py-2">
-              <div className='flex items-center flex-col w-full'>
-                <h1 className="text-2xl font-bold text-text-primary">
-                  What A Year You've Had
-                </h1>
-                <p className="text-sm font-semibold  text-text-secondary text-center w-[75%]">
-                  Your {selectedYear} taste profile recap. Looking through the year under review
-                </p>
-              </div>
-            </div>
-              <RecapStoryDeck
-                slides={slides}
-                activeSlideIndex={safeSlideIndex}
-                onSelectSlide={goToSlide}
-                onSlideChange={setActiveSlideIndex}
-                onSwiperInit={(swiper) => {
-                  swiperRef.current = swiper;
-                }}
-                cardColors={cardColors}
-              />
-          </>
-        )}
-      </div>
+        </div>
+        <BottomNavbar />
+      </main>
+    );
+  }
 
-      <BottomNavbar />
-    </main>
+  return (
+    <WrappedPlayer
+      cards={cards}
+      year={year}
+      userName={auth?.profile?.user?.name ?? null}
+      onClose={close}
+    />
   );
 }
 
