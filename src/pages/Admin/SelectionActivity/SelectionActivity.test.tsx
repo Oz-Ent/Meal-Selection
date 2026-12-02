@@ -258,6 +258,28 @@ describe('SelectionActivity (Food Assignment)', () => {
     expect(await screen.findByText(/Meal changed successfully/)).toBeInTheDocument();
   });
 
+  it('does not fetch menu meals query on mount and only enables it when change meal modal is opened', () => {
+    renderComponent();
+
+    expect(mockedUseMenuMealsQuery).toHaveBeenCalledWith(
+      10,
+      undefined,
+      expect.objectContaining({ enabled: false }),
+    );
+
+    const moreButtons = screen.getAllByRole('button', { name: /more options/i });
+    fireEvent.click(moreButtons[0]);
+
+    const changeMealOption = screen.getByRole('button', { name: /change meal/i });
+    fireEvent.click(changeMealOption);
+
+    expect(mockedUseMenuMealsQuery).toHaveBeenCalledWith(
+      10,
+      undefined,
+      expect.objectContaining({ enabled: true }),
+    );
+  });
+
   it('opens export modal and triggers PDF export for current day', () => {
     const exportSpy = jest.spyOn(exportPdfModule, 'exportWeeklyReportToPdf').mockImplementation(() => {});
     renderComponent();
@@ -595,5 +617,10 @@ describe('SelectionActivity (Food Assignment)', () => {
 
     // Chicken Salad (count: 0 / not in report response) should NOT show
     expect(screen.queryByText('Chicken Salad')).not.toBeInTheDocument();
+  });
+
+  it('only displays the announcement icon button when the selected day is today', () => {
+    renderComponent();
+    expect(screen.queryByLabelText('Announce Food Arrival')).not.toBeInTheDocument();
   });
 });

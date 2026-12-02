@@ -1,13 +1,24 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { SelectionStatus } from './SelectionStatus';
 import {
+  useActivateWeeklySelectionsMutation,
+  useAdminBatchUpdateSelectionsMutation,
+  useAdminOverrideSelectionsMutation,
+  useAutoSelectMutation,
   useBulkDeleteGuestSelectionsMutation,
+  useCreateWeekScheduleMutation,
+  useCustomNotifyMutation,
   useDeleteGuestSelectionMutation,
+  useMenuDaysQuery,
+  useMenuMealsQuery,
+  useMenusQuery,
+  useSelectionsQuery,
   useSubmitWeeklySelectionsMutation,
   useUpdateWeekScheduleMutation,
   useUsersQuery,
   useWeeklyGuestSelectionsQuery,
+  useWeeklyHolidaysQuery,
   useWeeklyNoSelectionsQuery,
   useWeeklySelectionsQuery,
   useWeeklyWithSelectionsQuery,
@@ -20,21 +31,37 @@ jest.mock('../../../api/useApiQueries', () => ({
   useWeeklyWithSelectionsQuery: jest.fn(),
   useWeeklyGuestSelectionsQuery: jest.fn(),
   useWeeklySelectionsQuery: jest.fn(),
+  useSelectionsQuery: jest.fn(),
   useUsersQuery: jest.fn(),
   useUpdateWeekScheduleMutation: jest.fn(),
   useSubmitWeeklySelectionsMutation: jest.fn(),
   useDeleteGuestSelectionMutation: jest.fn(),
   useBulkDeleteGuestSelectionsMutation: jest.fn(),
+  useAdminOverrideSelectionsMutation: jest.fn(),
+  useMenusQuery: jest.fn(),
+  useMenuDaysQuery: jest.fn(),
+  useMenuMealsQuery: jest.fn(),
+  useWeeklyHolidaysQuery: jest.fn(),
+  useCreateWeekScheduleMutation: jest.fn(),
+  useActivateWeeklySelectionsMutation: jest.fn(),
+  useAdminBatchUpdateSelectionsMutation: jest.fn(),
+  useCustomNotifyMutation: jest.fn(),
+  useAutoSelectMutation: jest.fn(),
 }));
 
 const mockUpdateSchedule = jest.fn();
 const mockSubmitWeekly = jest.fn();
 const mockDeleteGuest = jest.fn();
 const mockBulkDeleteGuest = jest.fn();
+const mockAdminOverrideSelections = jest.fn();
+const mockAdminBatchUpdate = jest.fn();
+const mockActivateWeekly = jest.fn();
+const mockCustomNotify = jest.fn();
 const mockRefetchSchedule = jest.fn();
 const mockRefetchNoSelections = jest.fn();
 const mockRefetchWithSelections = jest.fn();
 const mockRefetchGuestSelections = jest.fn();
+const mockRefetchSelections = jest.fn();
 const mockRefetchUsers = jest.fn();
 
 const sampleSchedule = {
@@ -101,6 +128,57 @@ const sampleGuestSelections = [
   },
 ];
 
+const sampleSelectionsByDate = [
+  {
+    id: 501,
+    createdBy: 4,
+    createdFor: 4,
+    weekMenuScheduleId: 1,
+    menuDayId: 1,
+    dayMealId: 50,
+    selectionStatus: 'SUBMITTED',
+    selectionType: 'MEAL',
+    createdByUser: { id: 4, name: 'David Lee', email: 'david@example.com' },
+    createdForUser: { id: 4, name: 'David Lee', email: 'david@example.com' },
+    menuDay: { id: 1, day: 'MONDAY' },
+    dayMeal: { id: 50, meal: { id: 10, name: 'Jollof Rice & Chicken' } },
+    createdAt: '2026-08-20T00:00:00Z',
+    updatedAt: '2026-08-20T00:00:00Z',
+  },
+  {
+    id: 502,
+    createdBy: 4,
+    createdFor: 4,
+    weekMenuScheduleId: 1,
+    menuDayId: 2,
+    dayMealId: 51,
+    selectionStatus: 'SUBMITTED',
+    selectionType: 'MEAL',
+    createdByUser: { id: 4, name: 'David Lee', email: 'david@example.com' },
+    createdForUser: { id: 4, name: 'David Lee', email: 'david@example.com' },
+    menuDay: { id: 2, day: 'TUESDAY' },
+    dayMeal: { id: 51, meal: { id: 11, name: 'Fried Rice & Beef' } },
+    createdAt: '2026-08-20T00:00:00Z',
+    updatedAt: '2026-08-20T00:00:00Z',
+  },
+  {
+    id: 503,
+    createdBy: 1,
+    createdFor: 1,
+    weekMenuScheduleId: 1,
+    menuDayId: 1,
+    dayMealId: 50,
+    selectionStatus: 'PENDING',
+    selectionType: 'MEAL',
+    createdByUser: { id: 1, name: 'Alice Smith', email: 'alice@example.com' },
+    createdForUser: { id: 1, name: 'Alice Smith', email: 'alice@example.com' },
+    menuDay: { id: 1, day: 'MONDAY' },
+    dayMeal: { id: 50, meal: { id: 10, name: 'Jollof Rice & Chicken' } },
+    createdAt: '2026-08-20T00:00:00Z',
+    updatedAt: '2026-08-20T00:00:00Z',
+  },
+];
+
 describe('SelectionStatus Admin Page', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -134,6 +212,12 @@ describe('SelectionStatus Admin Page', () => {
       isLoading: false,
     });
 
+    (useSelectionsQuery as jest.Mock).mockReturnValue({
+      data: sampleSelectionsByDate,
+      isLoading: false,
+      refetch: mockRefetchSelections,
+    });
+
     (useUsersQuery as jest.Mock).mockReturnValue({
       data: sampleAllUsers,
       isLoading: false,
@@ -164,6 +248,69 @@ describe('SelectionStatus Admin Page', () => {
         deletedCount: 1,
         message: 'Deleted 1 guest selection(s).',
       }),
+      isPending: false,
+    });
+
+    (useAdminOverrideSelectionsMutation as jest.Mock).mockReturnValue({
+      mutateAsync: mockAdminOverrideSelections.mockResolvedValue({
+        updated: 2,
+      }),
+      isPending: false,
+    });
+
+    (useMenusQuery as jest.Mock).mockReturnValue({
+      data: [{ id: 10, title: 'Hub Standard Menu' }],
+      isLoading: false,
+    });
+
+    (useMenuDaysQuery as jest.Mock).mockReturnValue({
+      data: [
+        { id: 1, day: 'MONDAY' },
+        { id: 2, day: 'TUESDAY' },
+        { id: 3, day: 'WEDNESDAY' },
+        { id: 4, day: 'THURSDAY' },
+        { id: 5, day: 'FRIDAY' },
+      ],
+      isLoading: false,
+    });
+
+    (useMenuMealsQuery as jest.Mock).mockReturnValue({
+      data: [
+        { id: 50, menuDayId: 1, isActive: true, meal: { id: 10, name: 'Jollof Rice' } },
+        { id: 51, menuDayId: 2, isActive: true, meal: { id: 11, name: 'Fried Rice & Beef' } },
+      ],
+      isLoading: false,
+    });
+
+    (useWeeklyHolidaysQuery as jest.Mock).mockReturnValue({
+      data: [],
+      isLoading: false,
+    });
+
+    (useCreateWeekScheduleMutation as jest.Mock).mockReturnValue({
+      mutateAsync: jest.fn().mockResolvedValue({ id: 1 }),
+      isPending: false,
+    });
+
+    (useActivateWeeklySelectionsMutation as jest.Mock).mockReturnValue({
+      mutateAsync: mockActivateWeekly.mockResolvedValue({ autoSubmittedCount: 3 }),
+      isPending: false,
+    });
+
+    (useAdminBatchUpdateSelectionsMutation as jest.Mock).mockReturnValue({
+      mutateAsync: mockAdminBatchUpdate.mockResolvedValue({ updated: 2 }),
+      isPending: false,
+    });
+
+    (useCustomNotifyMutation as jest.Mock).mockReturnValue({
+      mutateAsync: mockCustomNotify.mockResolvedValue({ message: 'Sent' }),
+      isPending: false,
+    });
+
+    (useAutoSelectMutation as jest.Mock).mockReturnValue({
+      mutateAsync: jest.fn().mockResolvedValue([
+        { menuDayId: 1, dayMealId: 50, mealName: 'Jollof Rice' },
+      ]),
       isPending: false,
     });
   });
@@ -236,7 +383,7 @@ describe('SelectionStatus Admin Page', () => {
   it('navigates to select-meal with week and year when clicking Select for User', () => {
     renderComponent();
 
-    const selectButtons = screen.getAllByRole('button', { name: /select for user/i });
+    const selectButtons = screen.getAllByRole('button', { name: /manual select/i });
     fireEvent.click(selectButtons[0]);
 
     expect(screen.getByTestId('select-meal-route')).toBeInTheDocument();
@@ -261,7 +408,7 @@ describe('SelectionStatus Admin Page', () => {
     fireEvent.click(viewBtn);
 
     expect(screen.getAllByText(/david lee/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/edit meals/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /edit selections/i })).toBeInTheDocument();
   });
 
   it('allows switching to Guests tab, opens confirmation modal for single portion and multi-portions', async () => {
@@ -403,6 +550,165 @@ describe('SelectionStatus Admin Page', () => {
 
     await waitFor(() => {
       expect(mockBulkDeleteGuest).toHaveBeenCalledWith([101]);
+    });
+  });
+
+  it('opens Manage Selections modal from the icon button beside Close Selection, groups by day/user, selects count, and batch modifies to Holiday/Unavailable or deletes', async () => {
+    renderComponent();
+
+    const manageBtn = screen.getByTestId('manage-selections-btn');
+    expect(manageBtn).toBeInTheDocument();
+    fireEvent.click(manageBtn);
+
+    expect(screen.getByRole('heading', { name: 'Manage Selections' })).toBeInTheDocument();
+    expect(screen.getByText(/Manage selections for week/i)).toBeInTheDocument();
+
+    // Default grouped by Day (MONDAY and TUESDAY groups visible)
+    expect(screen.getByTestId('day-group-MONDAY')).toBeInTheDocument();
+    expect(screen.getByTestId('day-group-TUESDAY')).toBeInTheDocument();
+
+    // Switch to Group by User
+    fireEvent.click(screen.getByTestId('group-by-user-btn'));
+    expect(screen.getByTestId('user-group-user-4')).toBeInTheDocument();
+    expect(screen.getByTestId('user-group-user-1')).toBeInTheDocument();
+
+    // Select 2 selections using the checkboxes directly
+    const user4Box = within(screen.getByTestId('user-group-user-4')).getAllByRole('checkbox');
+    const user1Box = within(screen.getByTestId('user-group-user-1')).getAllByRole('checkbox');
+    fireEvent.click(user4Box[1]); // item 501
+    fireEvent.click(user1Box[1]); // item 502
+
+    expect(screen.getByTestId('manage-selections-batch-bar')).toHaveTextContent(
+      /2\s*selections selected/i,
+    );
+
+    // Batch modify selected to Holiday (nullifying dayMealId)
+    fireEvent.click(screen.getByRole('button', { name: /Mark as Holiday/i }));
+    expect(screen.getByTestId('batch-action-confirm-box')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Holiday/i }));
+
+    await waitFor(() => {
+      expect(mockAdminOverrideSelections).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 501,
+            dayMealId: null,
+            selectionType: 'HOLIDAY',
+          }),
+          expect.objectContaining({
+            id: 503,
+            dayMealId: null,
+            selectionType: 'HOLIDAY',
+          }),
+        ]),
+      );
+    });
+
+    // Deselect item 503, leaving only 501 selected, and batch delete
+    fireEvent.click(user1Box[1]);
+    fireEvent.click(screen.getByRole('button', { name: /Delete \(1\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Delete/i }));
+
+    await waitFor(() => {
+      expect(mockAdminOverrideSelections).toHaveBeenCalledWith([
+        expect.objectContaining({
+          id: 503,
+          dayMealId: null,
+          selectionType: 'UNAVAILABLE',
+        }),
+      ]);
+    });
+  });
+
+  it('notifies a pending user when clicking the notify bell icon', async () => {
+    renderComponent();
+
+    const notifyButtons = screen.getAllByRole('button', { name: /Notify/i });
+    expect(notifyButtons.length).toBeGreaterThan(0);
+
+    fireEvent.click(notifyButtons[0]);
+
+    await waitFor(() => {
+      expect(mockCustomNotify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userIds: [samplePendingUsers[0].id],
+          type: 'MEAL_UNSELECTED_REMINDER',
+        }),
+      );
+    });
+  });
+
+  it('activates week menu schedule from within the manage weekMenuSchedule modal and auto-submits presets', async () => {
+    renderComponent();
+
+    // Open manage selections modal
+    fireEvent.click(screen.getByTestId('manage-selections-btn'));
+    expect(screen.getByRole('heading', { name: 'Manage Selections' })).toBeInTheDocument();
+    expect(screen.getByText(/Manage selections for week/i)).toBeInTheDocument();
+
+    const activateBtn = screen.getByRole('button', { name: /Activate Schedule/i });
+    expect(activateBtn).toBeInTheDocument();
+
+    fireEvent.click(activateBtn);
+
+    await waitFor(() => {
+      expect(mockActivateWeekly).toHaveBeenCalledWith(
+        expect.objectContaining({
+          year: 2026,
+          weekMenuScheduleId: sampleSchedule.id,
+        }),
+      );
+    });
+  });
+
+  it('renders joined auto select and manual select icon buttons without text in pending user rows', () => {
+    renderComponent();
+
+    const autoSelectBtn = screen.getByRole('button', {
+      name: `Auto Select for ${samplePendingUsers[0].name}`,
+    });
+    const manualSelectBtn = screen.getByRole('button', {
+      name: `Manual Select for ${samplePendingUsers[0].name}`,
+    });
+
+    expect(autoSelectBtn).toBeInTheDocument();
+    expect(manualSelectBtn).toBeInTheDocument();
+    expect(autoSelectBtn).toHaveClass('rounded-l-xl', 'rounded-r-none', 'border-r-0');
+    expect(manualSelectBtn).toHaveClass('rounded-r-xl', 'rounded-l-none');
+  });
+
+  it('allows changing fulfillment status in manage selections modal and excludes weekend chips', async () => {
+    renderComponent();
+
+    fireEvent.click(screen.getByTestId('manage-selections-btn'));
+    expect(screen.getByRole('heading', { name: 'Manage Selections' })).toBeInTheDocument();
+    expect(screen.getByText(/Manage selections for week/i)).toBeInTheDocument();
+    expect(screen.getByTestId('filters')).toBeInTheDocument();
+
+    // Verify weekend chips are not rendered
+    expect(screen.queryByText(/Saturday/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sunday/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Monday/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /^Friday$/i })).toBeInTheDocument();
+
+    // Select items using checkboxes inside the modal groups
+    const mondayBoxes = within(screen.getByTestId('day-group-MONDAY')).getAllByRole('checkbox');
+    const tuesdayBoxes = within(screen.getByTestId('day-group-TUESDAY')).getAllByRole('checkbox');
+    fireEvent.click(mondayBoxes[1]);
+    fireEvent.click(tuesdayBoxes[1]);
+
+    // Mark as Fulfilled
+    fireEvent.click(screen.getByRole('button', { name: /Mark Fulfilled/i }));
+    expect(screen.getByTestId('batch-action-confirm-box')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Fulfilled/i }));
+
+    await waitFor(() => {
+      expect(mockAdminBatchUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          selectionIds: [501, 502],
+          fulfillmentStatus: 'FULFILLED',
+        }),
+      );
     });
   });
 });

@@ -1,27 +1,59 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
 
 import Modal from '../../components/Modal/Modal';
 import { BottomNavbar } from '../../components/BottomNavbar/BottomNavbar';
 import LoadingSpinner from '../../components/LoadingSpinner/LoadingSpinner';
-import { WeeklyMealCarousel, type CarouselMealItem } from '../../components/WeeklyMealCarousel/WeeklyMealCarousel';
-import MealForeground from '../../assets/MealForeground.webp';
+import {
+  WeeklyMealCarousel,
+  type CarouselMealItem,
+} from '../../components/WeeklyMealCarousel/WeeklyMealCarousel';
 import ClockIllustration from '../../assets/Clock Illustration.svg';
 import ChipsIcon from '../../assets/chips.svg';
 import MenuIcon from '../../assets/admin/MenuIcon.webp';
 
 import { useAuth } from '../Auth/useAuth/useAuth';
 import { days } from '../../utils/Enums/DayOfWeek';
+import {
+  getActiveDayIndex,
+  getISOWeekAndYear,
+  resolveStartingDayIndex,
+} from '../../utils/dateHelpers';
 import { isAdminRole } from '../../utils/Enums/Roles';
-import { useUsersQuery, useWeeklySelectionsQuery } from '../../api/useApiQueries';
+import {
+  useAutoSelectMutation,
+  useCreateMealSelectionsMutation,
+  useMenuDaysQuery,
+  useUsersQuery,
+  useWeeklySelectionsQuery,
+  useWeekScheduleQuery,
+} from '../../api/useApiQueries';
 import type { User } from '../../api/Services/UserServices';
-import type { WeeklyUserMealSelection } from '../../api/Services/MealSelectionServices';
+import type {
+  CreateSelectionRequest,
+  SelectionType,
+  WeeklyUserMealSelection,
+} from '../../api/Services/MealSelectionServices';
+import type { DaySelectionValue } from '../../components/MealSelectionView/MealSelectionView';
+import {
+  ViewUserSelectionsModal,
+  type WeeklySelectionItemDisplay,
+} from '../Admin/SelectionStatus/ViewUserSelectionsModal';
 import { TitleBar } from '../../components/TitleBar/TitleBar';
 import MenuCard from '../../components/MenuCard/MenuCard';
 import Button from '../../components/Button/Button';
 import SearchBar from '../../components/SearchBar/SearchBar';
 import { getMenuCardsForRole } from '../../config/activitiesConfig';
+
+export interface AutoSelectedDayMeta {
+  dayMealId?: number | null;
+  mealID?: number | null;
+  mealName: string;
+  mealImagePath?: string | null;
+  calories?: number | null;
+  selectionType?: SelectionType;
+}
 
 export function UserActivities() {
   const navigate = useNavigate();
@@ -36,24 +68,46 @@ export function UserActivities() {
     return `${year}-${month}-${day}`;
   }, []);
 
+  const { week, year } = useMemo(() => getISOWeekAndYear(), []);
+
   const selectionsQuery = useWeeklySelectionsQuery(userId, today);
-  const usersQuery = useUsersQuery();
-  const users = usersQuery.data ?? [];
+  const weekScheduleQuery = useWeekScheduleQuery(week, year);
+  const menuId = weekScheduleQuery?.data?.menu?.id ?? 0;
+
+
+  const autoSelectMutation = useAutoSelectMutation();
+  const createMealSelectionsMutation = useCreateMealSelectionsMutation();
 
   const [isSelectionOpen, setIsSelectionOpen] = useState(false);
   const [isUserPickerOpen, setIsUserPickerOpen] = useState(false);
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const [selectedUserForPicker, setSelectedUserForPicker] = useState<User | null>(null);
 
-  const defaultCarouselIndex = useMemo(() => {
-    const currentDayIndex = new Date().getDay() - 1; // 0 for Monday, ..., 4 for Friday
-    return currentDayIndex >= 0 && currentDayIndex < 5 ? currentDayIndex : 0;
-  }, []);
+  const usersQuery = useUsersQuery({ enabled: isUserPickerOpen });
+  const users = usersQuery?.data ?? [];
 
-  const todayIndex = useMemo(() => {
-    const currentDayIndex = new Date().getDay() - 1; // 0 for Monday, ..., 4 for Friday
-    return currentDayIndex >= 0 && currentDayIndex < 5 ? currentDayIndex : -1;
-  }, []);
+  const [isAutoSelecting, setIsAutoSelecting] = useState(false);
+  const menuDaysQuery = useMenuDaysQuery(menuId, {
+    enabled: (isSelectionOpen || isAutoSelecting) && menuId > 0,
+  });
+  const menuDays = menuDaysQuery?.data ?? [];
+  const [isAutoSelectConfirmOpen, setIsAutoSelectConfirmOpen] = useState(false);
+  const [isConfirmingAutoSelect, setIsConfirmingAutoSelect] = useState(false);
+  const [autoSelectDisplayItems, setAutoSelectDisplayItems] = useState<
+    WeeklySelectionItemDisplay[]
+  >([]);
+  const [autoSelectedByDayId, setAutoSelectedByDayId] = useState<
+    Record<number, DaySelectionValue>
+  >({});
+  const [autoSelectedByDayName, setAutoSelectedByDayName] = useState<
+    Record<string, AutoSelectedDayMeta>
+  >({});
+
+  const todayIndex = useMemo(() => getActiveDayIndex(new Date()), []);
+  const defaultCarouselIndex = useMemo(
+    () => resolveStartingDayIndex(undefined, days.length, todayIndex),
+    [todayIndex],
+  );
 
   const carouselItems: CarouselMealItem[] = useMemo(() => {
     const rawData = selectionsQuery.data;
@@ -62,7 +116,7 @@ export function UserActivities() {
         day: index === todayIndex ? 'Today' : day,
         dayName: day,
         mealName: 'No Meal Selected',
-        imageUrl: MealForeground,
+        imageUrl: '',
         hasSelection: false,
         isUnavailable: false,
         isHoliday: false,
@@ -70,97 +124,54 @@ export function UserActivities() {
       }));
     }
 
-    // Normalize different potential data structures
-    type RawMealSelection = Partial<WeeklyUserMealSelection> & {
-      menuDay?: { day?: string };
-      dayName?: string;
-      day?: string;
-      dayMeal?: { id?: number; meal?: { id?: number; name?: string; imagePath?: string } };
-      dayMealId?: number;
-      meal?: { id?: number; name?: string; imagePath?: string };
-    };
-
-    const mealSelectionsMap: Record<string, RawMealSelection> = {};
-    const rawDataRecord = (rawData as unknown) as Record<string, unknown>;
-
-    if (Array.isArray(rawData)) {
-      for (const item of rawData as RawMealSelection[]) {
-        const dayKey = (item.menuDay?.day || item.dayName || item.day || '')?.toString().toUpperCase();
-        if (dayKey) {
-          mealSelectionsMap[dayKey] = item;
-        }
-      }
-    } else if (rawDataRecord.mealSelections && typeof rawDataRecord.mealSelections === 'object') {
-      Object.assign(mealSelectionsMap, rawDataRecord.mealSelections as Record<string, RawMealSelection>);
-    } else if (rawDataRecord.data && typeof rawDataRecord.data === 'object') {
-      const dataObj = rawDataRecord.data as Record<string, unknown>;
-      if (dataObj.mealSelections && typeof dataObj.mealSelections === 'object') {
-        Object.assign(mealSelectionsMap, dataObj.mealSelections as Record<string, RawMealSelection>);
-      } else if (Array.isArray(dataObj)) {
-        for (const item of dataObj as RawMealSelection[]) {
-          const dayKey = (item.menuDay?.day || item.dayName || item.day || '')?.toString().toUpperCase();
-          if (dayKey) {
-            mealSelectionsMap[dayKey] = item;
-          }
-        }
-      }
-    }
-
-    const findSelectionForDay = (dayName: string) => {
-      const target = dayName.toUpperCase();
-      if (mealSelectionsMap[target]) return mealSelectionsMap[target];
-      const foundKey = Object.keys(mealSelectionsMap).find(
-        (key) => key.toUpperCase() === target
-      );
-      return foundKey ? mealSelectionsMap[foundKey] : undefined;
-    };
+    const selectionsMap: Partial<Record<string, WeeklyUserMealSelection>> =
+      rawData.mealSelections ??
+      (Array.isArray(rawData)
+        ? Object.fromEntries(
+            rawData.map((item: any) => [
+              (item.menuDay?.day || item.dayName || item.day || '').toUpperCase(),
+              {
+                ...item,
+                mealName: item.mealName || item.dayMeal?.meal?.name || item.meal?.name || '',
+                mealImagePath: item.mealImagePath || item.dayMeal?.meal?.imagePath || item.meal?.imagePath || '',
+              },
+            ]),
+          )
+        : (rawData as unknown as Partial<Record<string, WeeklyUserMealSelection>>));
 
     return days.map((day, index) => {
-      const selection = findSelectionForDay(day);
+      const selection = selectionsMap[day.toUpperCase()];
       const isToday = index === todayIndex;
+      const selectionType = selection?.selectionType || (selection?.mealName ? 'MEAL' : undefined);
+      const isUnavailable = selectionType === 'UNAVAILABLE' || selectionType === 'NO_MEAL';
+      const isHoliday = selectionType === 'HOLIDAY';
 
-      const selectionType = selection?.selectionType || (selection?.dayMeal ? 'MEAL' : undefined);
-      const isUnavailable = selectionType === 'UNAVAILABLE' || selection?.mealName === 'Unavailable';
-      const isHoliday = selectionType === 'HOLIDAY' || selection?.mealName === 'Holiday';
-
-      const rawMealName =
-        selection?.mealName ||
-        selection?.dayMeal?.meal?.name ||
-        selection?.meal?.name ||
-        '';
-
-      let displayName = 'No Meal Selected';
+      let mealName = 'No Meal Selected';
       if (isUnavailable) {
-        displayName = 'Unavailable';
+        mealName = 'Unavailable';
       } else if (isHoliday) {
-        displayName = 'Holiday';
-      } else if (rawMealName && rawMealName !== 'No Meal Selected' && rawMealName !== 'Not Selected') {
-        displayName = rawMealName;
+        mealName = 'Holiday';
+      } else if (
+        selection?.mealName &&
+        selection.mealName !== 'No Meal Selected' &&
+        selection.mealName !== 'Not Selected'
+      ) {
+        mealName = selection.mealName;
       }
 
-      const imageUrl =
-        selection?.mealImagePath ||
-        (selection as unknown as { imageUrl?: string })?.imageUrl ||
-        selection?.dayMeal?.meal?.imagePath ||
-        (selection?.dayMeal?.meal as unknown as { imageUrl?: string })?.imageUrl ||
-        selection?.meal?.imagePath ||
-        (selection?.meal as unknown as { imageUrl?: string })?.imageUrl ||
-        '';
-
+      const imageUrl = selection?.mealImagePath || '';
       const hasSelection = Boolean(
         isUnavailable ||
         isHoliday ||
-        (rawMealName && rawMealName !== 'No Meal Selected' && rawMealName !== 'Not Selected') ||
-        selection?.mealID ||
-        selection?.dayMealId ||
-        selection?.dayMeal ||
-        (selection?.id && displayName !== 'No Meal Selected')
+        (selection?.mealName &&
+          selection.mealName !== 'No Meal Selected' &&
+          selection.mealName !== 'Not Selected')
       );
 
       return {
         day: isToday ? 'Today' : day,
         dayName: day,
-        mealName: displayName,
+        mealName,
         imageUrl,
         hasSelection,
         isUnavailable,
@@ -193,13 +204,160 @@ export function UserActivities() {
     setIsUserPickerOpen(true);
   };
 
+  const autoSelect = useCallback(
+    async (targetMenuId: number) => {
+      setIsAutoSelecting(true);
+      try {
+        const apiResult = await autoSelectMutation.mutateAsync(targetMenuId);
+        const selections: Partial<
+          Record<string, WeeklyUserMealSelection & { dayMealId?: number; menuDayId?: number }>
+        > =
+          (apiResult as any)?.mealSelections ??
+          (Array.isArray(apiResult)
+            ? Object.fromEntries(
+                apiResult.map((i: any) => [
+                  (i.menuDay?.day || i.dayName || i.day || '').toUpperCase(),
+                  i,
+                ]),
+              )
+            : (apiResult as any));
+
+        const parsedByDayName: Record<string, AutoSelectedDayMeta> = {};
+        const parsedByDayId: Record<number, DaySelectionValue> = {};
+
+        const menuDayMap = new Map(
+          menuDays.map((d) => [(d.day || '').toUpperCase(), d.id]),
+        );
+
+        for (const day of days) {
+          const dayUpper = day.toUpperCase();
+          const item = selections?.[dayUpper];
+          if (!item) continue;
+
+          const selectionType = item.selectionType || 'MEAL';
+          parsedByDayName[dayUpper] = {
+            dayMealId: item.dayMealId ?? null,
+            mealID: item.mealID ?? null,
+            mealName: item.mealName || 'Meal',
+            mealImagePath: item.mealImagePath ?? null,
+            calories: item.calories ?? null,
+            selectionType,
+          };
+
+          const mDayId = item.menuDayId ?? menuDayMap.get(dayUpper);
+          if (mDayId) {
+            if (selectionType === 'HOLIDAY' || selectionType === 'UNAVAILABLE') {
+              parsedByDayId[mDayId] = selectionType;
+            } else if (item.dayMealId) {
+              parsedByDayId[mDayId] = item.dayMealId;
+            }
+          }
+        }
+
+        const displayList: WeeklySelectionItemDisplay[] = days.map((dayName) => {
+          const meta = parsedByDayName[dayName.toUpperCase()];
+          return {
+            day: dayName,
+            mealName: meta?.mealName || 'No selection',
+            mealImagePath: meta?.mealImagePath ?? null,
+            calories: meta?.calories ?? null,
+            selectionType: meta?.selectionType,
+          };
+        });
+
+        setAutoSelectedByDayId(parsedByDayId);
+        setAutoSelectedByDayName(parsedByDayName);
+        setAutoSelectDisplayItems(displayList);
+        setIsSelectionOpen(false);
+        setIsAutoSelectConfirmOpen(true);
+      } catch (err) {
+        console.error('Failed to auto-select meals:', err);
+      } finally {
+        setIsAutoSelecting(false);
+      }
+    },
+    [autoSelectMutation, menuDays],
+  );
+
+  const handleAutoSelect = async () => {
+    await autoSelect(menuId);
+  };
+
+  const handleEditAutoSelections = () => {
+    setIsAutoSelectConfirmOpen(false);
+    navigate('/select-meal', {
+      state: {
+        initialSelections: autoSelectedByDayId,
+        initialDaySelections: autoSelectedByDayName,
+      },
+    });
+  };
+
+  const handleConfirmAutoSelections = async () => {
+    setIsConfirmingAutoSelect(true);
+    try {
+      const scheduleId = weekScheduleQuery?.data?.id;
+      if (scheduleId && userId && menuDays.length > 0) {
+        const payload: CreateSelectionRequest[] = [];
+        for (const mDay of menuDays) {
+          const sel = autoSelectedByDayId[mDay.id];
+          if (sel === undefined) continue;
+          if (sel === 'HOLIDAY' || sel === 'UNAVAILABLE') {
+            payload.push({
+              dayMealId: null,
+              selectionType: sel,
+              createdFor: userId,
+              weekMenuScheduleId: scheduleId,
+              menuDayId: mDay.id,
+            });
+          } else if (typeof sel === 'number') {
+            payload.push({
+              dayMealId: sel,
+              selectionType: 'MEAL',
+              createdFor: userId,
+              weekMenuScheduleId: scheduleId,
+              menuDayId: mDay.id,
+            });
+          }
+        }
+        if (payload.length > 0) {
+          await createMealSelectionsMutation.mutateAsync(payload);
+        }
+      }
+      setIsAutoSelectConfirmOpen(false);
+    } finally {
+      setIsConfirmingAutoSelect(false);
+    }
+  };
+
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col bg-app-bg pb-28 text-text-primary font-sans">
       {/* Top Bar Header */}
       <TitleBar />
+      <div className="flex-col flex gap-3 h-full">
+        <button
+          type="button"
+          data-testid="recap-banner"
+          onClick={() => navigate('/recaps')}
+          className="group relative flex w-full items-center justify-between overflow-hidden bg-gradient-to-r from-[#004e2b] via-[#134025] to-[#00dd39] px-4 py-3 text-left text-white shadow-xs transition-all hover:shadow-md active:scale-[0.99] cursor-pointer"
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-recap-shimmer"
+          />
+          <div className="relative z-10 flex items-center gap-3">
+            <div>
+              <span className="block text-sm font-bold tracking-tight text-white">
+                What A Year It's Been. See your Recap!
+              </span>
+            </div>
+          </div>
+          <ChevronRight
+            size={18}
+            className="relative z-10 shrink-0 text-white/90 transition-transform group-hover:translate-x-0.5"
+          />
+        </button>
 
-      <div className="px-4 sm:px-6 pt-4 flex flex-col gap-5">
-        {/* Banner Area */}
         <section className="w-full">
           {selectionsQuery.isLoading ? (
             /* Loading Progress Indicator */
@@ -246,15 +404,18 @@ export function UserActivities() {
               </div>
             </div>
           ) : (
-            /* When meals ARE SELECTED by user (Dark Carousel Banner) */
             <WeeklyMealCarousel
               items={carouselItems}
               defaultIndex={defaultCarouselIndex}
-              onEdit={() => navigate('/select-meal')}
+              onEdit={(index) =>
+                navigate('/select-meal', { state: { startingIndex: index + 1 } })
+              }
             />
           )}
         </section>
+      </div>
 
+      <div className="px-4 sm:px-6 pt-4 flex flex-col gap-5">
         {/* Activities Section */}
         <section className="w-full">
           <h2 className="mb-3 text-base font-bold text-text-primary">Activities</h2>
@@ -284,7 +445,18 @@ export function UserActivities() {
           <div className="mb-4 flex h-24 w-24 items-center justify-center">
             <img src={MenuIcon} alt="Menu" className="h-full w-full object-contain" />
           </div>
-          <h2 className="mb-3 w-full text-left text-base font-bold text-text-primary">Select meals</h2>
+          <div className="mb-3 flex w-full items-center justify-between gap-3">
+            <h2 className="text-left text-base font-bold text-text-primary">Select meals</h2>
+            <Button
+              type="button"
+              variant="gradient"
+              size="sm"
+              label="Auto Select"
+              pending={isAutoSelecting}
+              disabled={isAutoSelecting}
+              onClick={() => void handleAutoSelect()}
+            />
+          </div>
           <button
             type="button"
             onClick={openSelfSelection}
@@ -314,7 +486,23 @@ export function UserActivities() {
         </section>
       </Modal>
 
-      {/* Select User Modal Sheet */}
+      <ViewUserSelectionsModal
+        isOpen={isAutoSelectConfirmOpen}
+        onClose={() => setIsAutoSelectConfirmOpen(false)}
+        customTitle="Confirm Meals"
+        customSubtitle="Please confirm the food choices"
+        directSelections={autoSelectDisplayItems}
+        showEditButton
+        onEdit={handleEditAutoSelections}
+        confirmButton={{
+          label: 'Confirm',
+          onClick: handleConfirmAutoSelections,
+          isLoading: isConfirmingAutoSelect,
+          disabled: isConfirmingAutoSelect,
+        }}
+        showCancelButton
+      />
+
       <Modal
         isOpen={isUserPickerOpen}
         onClose={() => setIsUserPickerOpen(false)}

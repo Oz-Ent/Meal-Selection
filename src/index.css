@@ -416,6 +416,14 @@
   }
 }
 
+@utility scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @theme {
   --font-sans: 'Inter', Roboto, Poppins, sans-serif;
   --font-display: 'Poppins', sans-serif;
@@ -514,9 +522,9 @@
   --color-msSecondary: var(--color-secondary);
   --color-msDeepBlue: var(--msDeepBlue);
   --color-msTextPrimary: var(--msTextPrimary);
-  --color-msListBorder: var(--msListBorder);
-  --color-msSuccessGreen: var(--msSuccessGreen);
-  --color-msWarningRed: var(--msWarningRed);
+  --color-msListBorder: var(--color-border);
+  --color-msSuccessGreen: var(--color-success);
+  --color-msWarningRed: var(--color-danger);
   --color-msCardPrimaryText: var(--color-text-primary);
   --color-msCardSecondaryText: var(--color-text-muted);
   --color-msTextArea: var(--color-surface-muted);
@@ -550,3 +558,48 @@
   stroke: var(--color-border) !important;
 }
 
+
+@keyframes recap-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-recap-shimmer {
+  animation: recap-shimmer 2.8s infinite ease-in-out;
+}
+
+@keyframes recap-shimmer-diagonal {
+  0% {
+    transform: translate3d(-100%, -100%, 0) rotate(45deg);
+  }
+  100% {
+    transform: translate3d(100%, 100%, 0) rotate(45deg);
+  }
+}
+
+.animate-recap-shimmer-diagonal {
+  animation: recap-shimmer-diagonal 3s infinite ease-in-out;
+}
+
+/* Polar Sunburst / Burst Rays meeting in the center */
+.recap-polar-rays {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0.22) 0deg 10deg,
+    transparent 10deg 20deg
+  );
+  mask-image: radial-gradient(circle at 50% 50%, black 15%, transparent 75%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, black 15%, transparent 75%);
+}
+
+.dark .recap-polar-rays {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0.08) 0deg 10deg,
+    transparent 10deg 20deg
+  );
+}

@@ -28,10 +28,16 @@ import { PresetBuilder } from '../pages/Preset/PresetBuilder';
 import { PresetDetail } from '../pages/Preset/PresetDetail';
 import { MarkHolidays } from '../pages/Admin/Holidays/MarkHolidays';
 import { SelectionStatus } from '../pages/Admin/SelectionStatus/SelectionStatus';
+import { ManageSelectionsPage } from '../pages/Admin/SelectionStatus/ManageSelectionsModal';
+import { UserManagement } from '../pages/Admin/UserManagement/UserManagement';
 import { Budgets } from '../pages/Admin/Budgets/Budgets';
 import { Analytics } from '../pages/Admin/Analytics/Analytics';
 import { Account } from '../pages/Account/Account';
 import { History } from '../pages/History/History';
+import { Recaps } from '../pages/Recaps/Recaps';
+import { globalActiveDayIndex } from '../utils/dateHelpers';
+
+const defaultStartingIndex = globalActiveDayIndex >= 0 ? globalActiveDayIndex : undefined;
 
 export const routes = [
   {
@@ -82,6 +88,10 @@ export const routes = [
       {
         path: 'activities',
         element: <UserActivities />,
+      },
+      {
+        path: 'recaps',
+        element: <Recaps />,
       },
       {
         path: 'history',
@@ -166,7 +176,7 @@ export const routes = [
             path: 'admin/selection-activity',
             element: (
               <RouteProtector allowedRoles={[Role.admin, Role.hr, Role.worker]}>
-                <SelectionActivity />
+                <SelectionActivity startingIndex={defaultStartingIndex} />
               </RouteProtector>
             ),
           },
@@ -183,6 +193,22 @@ export const routes = [
             element: (
               <RouteProtector allowedRoles={[Role.admin, Role.hr, Role.manager]}>
                 <SelectionStatus />
+              </RouteProtector>
+            ),
+          },
+          {
+            path: 'admin/manage-selections',
+            element: (
+              <RouteProtector allowedRoles={[Role.admin, Role.hr]}>
+                <ManageSelectionsPage />
+              </RouteProtector>
+            ),
+          },
+          {
+            path: 'admin/user-management',
+            element: (
+              <RouteProtector allowedRoles={[Role.admin, Role.hr, Role.manager]}>
+                <UserManagement />
               </RouteProtector>
             ),
           },
@@ -215,5 +241,3 @@ export const routes = [
 const router = createBrowserRouter(routes);
 
 export default router;
-
-

@@ -2,6 +2,7 @@ import menuIcon from '../assets/admin/MenuIcon.webp';
 import mealIcon from '../assets/admin/MenuFood.webp';
 import reportIcon from '../assets/admin/SelectionsReports.webp';
 import selectionStatusIcon from '../assets/admin/SelectionStatus.webp'
+import userManagementIcon from '../assets/admin/UserManagement.webp';
 import budgetsIcon from '../assets/admin/budgetsIcon.webp';
 import holidaysIcon from '../assets/admin/HolidaySchedules.webp';
 import foodAssignmentIcon from '../assets/admin/FoodAssignment.webp';
@@ -52,6 +53,14 @@ export const adminActivitiesConfig: readonly AdminActivityConfig[] = [
     description: 'Track users pending meal choices and toggle weekly selection closure.',
     image: selectionStatusIcon,
     path: '/admin/selection-status',
+    roles: [Role.admin, Role.hr, Role.manager],
+  },
+  {
+    id: 'user-management',
+    title: 'User Management',
+    description: 'Manage users, update role assignments, and schedule user unavailability.',
+    image: userManagementIcon,
+    path: '/admin/user-management',
     roles: [Role.admin, Role.hr, Role.manager],
   },
   {

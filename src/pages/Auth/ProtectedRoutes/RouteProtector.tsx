@@ -19,7 +19,7 @@ export const RouteProtector = ({
 
   if (isInitializing) {
     return (
-      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50">
+      <div className="min-h-screen w-full flex items-center justify-center bg-app-bg text-text-primary">
         <LoadingSpinner subtext="Verifying session..." />
       </div>
     );

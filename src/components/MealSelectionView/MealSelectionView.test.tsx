@@ -72,7 +72,7 @@ const mockHolidays: HolidayItem[] = [
 ];
 
 describe('MealSelectionView Component', () => {
-  it('renders dishes and other options (Unavailable, Holiday)', () => {
+  it('renders dishes and Unavailable option without a user-selectable Holiday option', () => {
     const handleSelectionChange = jest.fn();
 
     render(
@@ -89,10 +89,11 @@ describe('MealSelectionView Component', () => {
     expect(screen.getByText('Banku & Tilapia')).toBeInTheDocument();
     expect(screen.getByText('Jollof Rice')).toBeInTheDocument();
     expect(screen.getByText('Unavailable')).toBeInTheDocument();
-    expect(screen.getByText('Holiday')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Holiday/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Holiday')).not.toBeInTheDocument();
   });
 
-  it('hides other options (Unavailable, Holiday) when showOtherOptions is false', () => {
+  it('hides other options (Unavailable) when showOtherOptions is false', () => {
     render(
       <MealSelectionView
         menuDays={mockMenuDays}
@@ -147,7 +148,7 @@ describe('MealSelectionView Component', () => {
     expect(handleSelectionChange).toHaveBeenCalledWith(1, undefined);
   });
 
-  it('selects Unavailable option and Holiday option', () => {
+  it('selects Unavailable option and does not expose Holiday selection', () => {
     const handleSelectionChange = jest.fn();
 
     render(
@@ -164,10 +165,7 @@ describe('MealSelectionView Component', () => {
     const unavailableRadio = screen.getByRole('radio', { name: /Unavailable/i });
     fireEvent.click(unavailableRadio);
     expect(handleSelectionChange).toHaveBeenCalledWith(1, 'UNAVAILABLE');
-
-    const holidayRadio = screen.getByRole('radio', { name: /Holiday/i });
-    fireEvent.click(holidayRadio);
-    expect(handleSelectionChange).toHaveBeenCalledWith(1, 'HOLIDAY');
+    expect(screen.queryByRole('radio', { name: /Holiday/i })).not.toBeInTheDocument();
   });
 
   it('navigates to next and previous days', () => {
@@ -214,12 +212,14 @@ describe('MealSelectionView Component', () => {
   });
 
   it('shows holiday banner and disables selection on auto-marked holiday days', () => {
+    const handleSelectionChange = jest.fn();
+
     render(
       <MealSelectionView
         menuDays={mockMenuDays}
         menuDayMeals={mockMenuDayMeals}
         selections={{ 2: 'HOLIDAY' }}
-        onSelectionChange={jest.fn()}
+        onSelectionChange={handleSelectionChange}
         currentDayIndex={1} // Tuesday has holiday
         onDayIndexChange={jest.fn()}
         weeklyHolidays={mockHolidays}
@@ -231,6 +231,34 @@ describe('MealSelectionView Component', () => {
 
     const friedRiceRadio = screen.getByRole('radio', { name: /Fried Rice & Chicken/i });
     expect(friedRiceRadio).toBeDisabled();
+
+    const unavailableRadio = screen.getByRole('radio', { name: /Unavailable/i });
+    expect(unavailableRadio).toBeDisabled();
+
+    fireEvent.click(friedRiceRadio);
+    fireEvent.click(unavailableRadio);
+    expect(handleSelectionChange).not.toHaveBeenCalled();
+  });
+
+  it('preserves endpoint-determined holiday days when clearing all selections without custom clear handler', () => {
+    const handleSelectionChange = jest.fn();
+
+    render(
+      <MealSelectionView
+        menuDays={mockMenuDays}
+        menuDayMeals={mockMenuDayMeals}
+        selections={{ 1: 101, 2: 'HOLIDAY' }}
+        onSelectionChange={handleSelectionChange}
+        currentDayIndex={0}
+        onDayIndexChange={jest.fn()}
+        weeklyHolidays={mockHolidays}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all selections' }));
+
+    expect(handleSelectionChange).toHaveBeenCalledWith(1, undefined);
+    expect(handleSelectionChange).not.toHaveBeenCalledWith(2, undefined);
   });
 
   it('shows past day locked banner and disables selection on past days', () => {
@@ -301,5 +329,60 @@ describe('MealSelectionView Component', () => {
     const bankuRadio = screen.getByRole('radio', { name: /Banku & Tilapia/i });
     expect(bankuRadio).toBeDisabled();
   });
+
+  it('respects 1-based startingIndex prop (Monday=1, Tuesday=2) and overrides today default', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-01T12:00:00Z')); // Tuesday (day 2)
+
+    // Parent passes startingIndex={1} -> Monday overrides today's Tuesday
+    const { rerender } = render(
+      <MealSelectionView
+        menuDays={mockMenuDays}
+        menuDayMeals={mockMenuDayMeals}
+        selections={{}}
+        onSelectionChange={jest.fn()}
+        startingIndex={1}
+      />,
+    );
+
+    expect(screen.getByText('Monday')).toBeInTheDocument();
+    expect(screen.getByText('Banku & Tilapia')).toBeInTheDocument();
+
+    // Parent passes startingIndex={2} -> Tuesday
+    rerender(
+      <MealSelectionView
+        menuDays={mockMenuDays}
+        menuDayMeals={mockMenuDayMeals}
+        selections={{}}
+        onSelectionChange={jest.fn()}
+        startingIndex={2}
+      />,
+    );
+
+    expect(screen.getByText('Tuesday')).toBeInTheDocument();
+    expect(screen.getByText('Fried Rice & Chicken')).toBeInTheDocument();
+
+    jest.useRealTimers();
+  });
+
+  it('defaults to today weekday (Monday=1, Tuesday=2, etc.) when startingIndex is omitted', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-01T12:00:00Z')); // Tuesday -> 2
+
+    render(
+      <MealSelectionView
+        menuDays={mockMenuDays}
+        menuDayMeals={mockMenuDayMeals}
+        selections={{}}
+        onSelectionChange={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Tuesday')).toBeInTheDocument();
+    expect(screen.getByText('Fried Rice & Chicken')).toBeInTheDocument();
+
+    jest.useRealTimers();
+  });
 });
+
 

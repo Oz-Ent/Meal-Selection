@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Volume2, X, Search } from 'lucide-react';
 import Modal from '../../../../components/Modal/Modal';
 import Button from '../../../../components/Button/Button';
@@ -6,12 +6,18 @@ import Badge from '../../../../components/Badge/Badge';
 import InputField from '../../../../components/InputField/InputField';
 import Checkbox from '../../../../components/Checkbox/Checkbox';
 import { useFoodArrivalMutation } from '../../../../api/useApiQueries';
+import type { FulfillmentStatus } from '../../../../api/Services/MealSelectionServices';
 
 export interface ArrivalSelectionItem {
   id: number;
+  selectionId?: number;
+  userId?: number | null;
   userName: string;
   mealName: string;
   isGuest?: boolean;
+  fulfillmentStatus?: FulfillmentStatus;
+  fulfilledAt?: string | null;
+  fulfillmentNote?: string | null;
 }
 
 interface AnnounceFoodArrivalModalProps {
@@ -21,7 +27,12 @@ interface AnnounceFoodArrivalModalProps {
   menuDayId?: number;
   weekMenuScheduleId?: number;
   selections: ArrivalSelectionItem[];
-  onSuccess: (result: { fulfilledCount: number; unfulfilledCount: number; message: string }) => void;
+  onSuccess: (result: {
+    fulfilledCount: number;
+    notFulfilledCount: number;
+    unfulfilledCount: number;
+    message: string;
+  }) => void;
   onError: (errorMsg: string) => void;
 }
 
@@ -41,9 +52,17 @@ export default function AnnounceFoodArrivalModal({
 
   const foodArrivalMutation = useFoodArrivalMutation();
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const preMarked = selections
+      .filter((s) => s.fulfillmentStatus === 'NOT_FULFILLED')
+      .map((s) => s.selectionId ?? s.id);
+    setUnfulfilledIds(preMarked);
+  }, [isOpen, selections]);
+
   const toggleSelectionUnfulfilled = (id: number) => {
     setUnfulfilledIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   };
 
@@ -53,7 +72,7 @@ export default function AnnounceFoodArrivalModal({
     return selections.filter(
       (s) =>
         s.userName.toLowerCase().includes(q) ||
-        s.mealName.toLowerCase().includes(q)
+        s.mealName.toLowerCase().includes(q),
     );
   }, [selections, searchFilter]);
 
@@ -68,9 +87,12 @@ export default function AnnounceFoodArrivalModal({
         note: note.trim() || undefined,
       });
 
+      const notFulfilled = res.notFulfilledCount ?? unfulfilledIds.length;
+
       onSuccess({
         fulfilledCount: res.fulfilledCount ?? fulfilledCount,
-        unfulfilledCount: res.unfulfilledCount ?? unfulfilledIds.length,
+        notFulfilledCount: notFulfilled,
+        unfulfilledCount: notFulfilled,
         message: res.message || 'Food arrival announced successfully.',
       });
       onClose();
@@ -91,7 +113,6 @@ export default function AnnounceFoodArrivalModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-border pb-3.5">
           <div className="flex items-center gap-3">
-
             <div>
               <h2 className="text-base font-bold text-text-primary">
                 Announce Food Arrival
@@ -113,13 +134,16 @@ export default function AnnounceFoodArrivalModal({
         </div>
 
         {/* Status summary banner */}
-        {unfulfilledIds.length > 0 && <div className="mt-3 flex items-center justify-between rounded-xl bg-surface-muted p-3 border border-border text-xs">
-           <div className="flex items-center gap-2">
-            <span className="font-semibold text-text-primary">
-              {unfulfilledIds.length} Selection Unfulfilled
-            </span>
+        {unfulfilledIds.length > 0 && (
+          <div className="mt-3 flex items-center justify-between rounded-xl bg-surface-muted p-3 border border-border text-xs">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-text-primary">
+                {unfulfilledIds.length}{' '}
+                {unfulfilledIds.length === 1 ? 'Selection' : 'Selections'} Unfulfilled
+              </span>
+            </div>
           </div>
-        </div>}
+        )}
 
         {/* Unfulfilled Selection Tagging Section */}
         <div className="mt-4 flex flex-col gap-2.5">
@@ -158,11 +182,12 @@ export default function AnnounceFoodArrivalModal({
               </div>
             ) : (
               filteredSelections.map((s) => {
-                const isTagged = unfulfilledIds.includes(s.id);
+                const targetId = s.selectionId ?? s.id;
+                const isTagged = unfulfilledIds.includes(targetId);
                 return (
                   <div
-                    key={s.id}
-                    onClick={() => toggleSelectionUnfulfilled(s.id)}
+                    key={targetId}
+                    onClick={() => toggleSelectionUnfulfilled(targetId)}
                     className={`flex items-center justify-between p-2.5 text-xs transition-colors cursor-pointer hover:bg-surface-muted ${
                       isTagged ? 'bg-rose-500/5' : ''
                     }`}
@@ -170,17 +195,29 @@ export default function AnnounceFoodArrivalModal({
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <Checkbox
                         color="warning"
-                        variant='radio'
+                        variant="radio"
                         checked={isTagged}
-                        onChange={() => {toggleSelectionUnfulfilled(s.id)}}
+                        onChange={() => {
+                          toggleSelectionUnfulfilled(targetId);
+                        }}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className={`font-semibold truncate ${isTagged ? 'text-danger line-through' : 'text-text-primary'}`}>
+                          <span
+                            className={`font-semibold truncate ${
+                              isTagged ? 'text-danger line-through' : 'text-text-primary'
+                            }`}
+                          >
                             {s.userName}
                           </span>
                           {s.isGuest && (
                             <Badge variant="neutral" size="xs" label="Guest" />
+                          )}
+                          {s.fulfillmentStatus === 'FULFILLED' && !isTagged && (
+                            <Badge variant="success" size="xs" label="Fulfilled" />
+                          )}
+                          {(s.fulfillmentStatus === 'NOT_FULFILLED' || isTagged) && (
+                            <Badge variant="danger" size="xs" label="Not Fulfilled" />
                           )}
                         </div>
                         <span className="text-[11px] text-text-secondary truncate block">
@@ -188,7 +225,6 @@ export default function AnnounceFoodArrivalModal({
                         </span>
                       </div>
                     </div>
-
                   </div>
                 );
               })
@@ -227,4 +263,3 @@ export default function AnnounceFoodArrivalModal({
     </Modal>
   );
 }
-

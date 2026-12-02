@@ -119,21 +119,17 @@ export function TitleBar({ isLoading, extraActions, refetchAction, banner }: Tit
           <div className="flex flex-row items-center gap-2">
             {/* Install PWA Button - Shown only when not running in standalone mode */}
             {!isStandalone && (
-              <button
-                type="button"
+              <Button
+                variant="gradient"
+                size="sm"
                 onClick={handleInstallClick}
                 disabled={isPrompting}
+                pending={isPrompting}
                 title="Install Edziban App"
                 aria-label="Install App"
-                className="flex items-center gap-1.5 h-9 px-3 rounded-xl bg-surface border-b-3 hover:border-b-1 text-primary border border-primary/20 text-xs font-semibold active:scale-95 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {isPrompting ? (
-                  <RefreshCw className="h-4 w-4 shrink-0 animate-spin" />
-                ) : (
-                  <ArrowDownToLine className="h-4 w-4 shrink-0" />
-                )}
-                <span className="hidden sm:inline">{isPrompting ? 'Installing...' : 'Install'}</span>
-              </button>
+                icon={<ArrowDownToLine className="h-4 w-4 shrink-0 stroke-[2.2]" />}
+                label={<span className="hidden sm:inline font-semibold">{isPrompting ? 'Installing...' : 'Install'}</span>}
+              />
             )}
 
             {extraActions}

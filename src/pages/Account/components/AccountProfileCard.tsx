@@ -15,6 +15,7 @@ import type {
 import Button from '../../../components/Button/Button';
 import Modal from '../../../components/Modal/Modal';
 import InputField from '../../../components/InputField/InputField';
+import Initials from '../../../components/Initials/Initials';
 
 import { useUpdateUserProfileMutation } from '../../../api/useApiQueries';
 import { validateEmail } from '../../../helpers/emailValidation';
@@ -112,16 +113,6 @@ export const AccountProfileCard = ({
     }
   };
 
-  const initials = profile.name
-    ? profile.name
-        .split(' ')
-        .filter(Boolean)
-        .map((part) => part[0])
-        .slice(0, 2)
-        .join('')
-        .toUpperCase()
-    : 'U';
-
   const memberSince = profile.createdAt
     ? new Date(profile.createdAt).toLocaleDateString('en-US', {
         month: 'short',
@@ -139,9 +130,13 @@ export const AccountProfileCard = ({
         {/* Top Row: Avatar overlapping the banner + Edit Profile Button on the right */}
         <div className="flex items-end justify-between -mt-10 sm:-mt-12 mb-3">
           {/* Circular Avatar with surface border and initials */}
-          <div className="flex h-20 w-20 sm:h-24 sm:w-24 shrink-0 items-center justify-center rounded-xl border-4 border-surface bg-primary text-xl sm:text-2xl font-black text-white shadow-md select-none">
-            {initials}
-          </div>
+          <Initials
+            name={profile.name}
+            size="xl"
+            rounded="xl"
+            variant="primary"
+            className="border-4 border-surface shadow-md font-black"
+          />
 
           {/* Edit Profile Button on the right */}
           <Button

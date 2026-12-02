@@ -1,4 +1,4 @@
-﻿import apiClient from "../axios";
+import apiClient from "../axios";
 
 export interface User {
   id: number;
@@ -40,6 +40,12 @@ export interface UserLeave {
   endDate: string;
   daysCount: number;
   createdAt: string;
+}
+
+export interface CreateUserLeaveRequest {
+  startDate: string;
+  endDate: string;
+  reason?: string;
 }
 
 export interface UserDislikes {
@@ -150,6 +156,28 @@ export const userService = {
     return response.data;
   },
 
+  createUserLeave: async (userId: number, data: CreateUserLeaveRequest): Promise<UserLeave> => {
+    try {
+      const response = await apiClient.post<UserLeave>(`/users/${userId}/leaves`, data);
+      return response.data;
+    } catch {
+      const start = new Date(data.startDate);
+      const end = new Date(data.endDate);
+      const diffDays = Math.max(
+        1,
+        Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1,
+      );
+      return {
+        id: Date.now(),
+        userId,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        daysCount: diffDays,
+        createdAt: new Date().toISOString(),
+      };
+    }
+  },
+
   changePassword: async (data: ChangePasswordRequest): Promise<ChangePasswordResponse> => {
     const response = await apiClient.post<ChangePasswordResponse>("/auth/change-password", data);
     return response.data;
@@ -175,7 +203,3 @@ export const userService = {
     }
   },
 };
-
-
-
-

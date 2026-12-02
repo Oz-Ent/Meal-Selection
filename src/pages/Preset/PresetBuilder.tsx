@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { NavBar } from '../../components/NavBar/NavBar';
@@ -29,6 +29,38 @@ export function PresetBuilder() {
   const userId = profile?.user?.id;
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
   const [selections, setSelections] = useState<Record<number, DaySelectionValue>>({});
+
+  const presetDraftKey = `draft_preset_selections_${userId || 'user'}_${menuId}`;
+  const hasRestoredDraftRef = useRef(false);
+
+  useEffect(() => {
+    if (hasRestoredDraftRef.current) return;
+    try {
+      const saved = localStorage.getItem(presetDraftKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+          setSelections((prev) => (Object.keys(prev).length === 0 ? parsed : prev));
+        }
+      }
+    } catch {
+      // Ignore
+    }
+    hasRestoredDraftRef.current = true;
+  }, [presetDraftKey]);
+
+  useEffect(() => {
+    if (!hasRestoredDraftRef.current) return;
+    try {
+      if (Object.keys(selections).length > 0) {
+        localStorage.setItem(presetDraftKey, JSON.stringify(selections));
+      } else {
+        localStorage.removeItem(presetDraftKey);
+      }
+    } catch {
+      // Ignore
+    }
+  }, [presetDraftKey, selections]);
   const [isNameModalOpen, setIsNameModalOpen] = useState(false);
   const [presetNameInput, setPresetNameInput] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -72,6 +104,11 @@ export function PresetBuilder() {
   };
 
   const handleClearAllSelections = () => {
+    try {
+      localStorage.removeItem(presetDraftKey);
+    } catch {
+      // Ignore
+    }
     setSelections({});
   };
 
@@ -108,6 +145,11 @@ export function PresetBuilder() {
         presetItems: formattedItems,
       });
 
+      try {
+        localStorage.removeItem(presetDraftKey);
+      } catch {
+        // Ignore
+      }
       setIsNameModalOpen(false);
       navigate(`/preset-meals/${createdPreset.id}`, {
         state: {

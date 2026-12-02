@@ -26,6 +26,7 @@ import { HistoryFilterPanel } from './components/HistoryFilterPanel';
 import { UserHistoryCard } from './components/UserHistoryCard';
 import { AdminHistoryCard } from './components/AdminHistoryCard';
 import { SavePresetModal } from './components/SavePresetModal';
+import ScrollArea from '../../components/ScrollArea/ScrollArea';
 
 export function History() {
   const { profile } = useAuth();
@@ -188,6 +189,7 @@ export function History() {
         )}
 
         {/* Data List: User History View */}
+
         {!isQueryLoading &&
           !isQueryError &&
           isUserViewActive &&
@@ -200,7 +202,6 @@ export function History() {
                 onOpenSavePreset={(item) => setPresetModalItem(item)}
               />
             ))}
-
         {/* Data List: Admin Report History View */}
         {!isQueryLoading &&
           !isQueryError &&

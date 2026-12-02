@@ -14,9 +14,14 @@ describe('activitiesConfig', () => {
       }
     });
 
-    it('returns selection-status, budgets, and analytics for Manager role', () => {
+    it('returns selection-status, user-management, budgets, and analytics for Manager role', () => {
       const managerActivities = getAdminActivitiesForRole(Role.manager);
-      expect(managerActivities.map((a) => a.id)).toEqual(['selection-status', 'budgets', 'analytics']);
+      expect(managerActivities.map((a) => a.id)).toEqual([
+        'selection-status',
+        'user-management',
+        'budgets',
+        'analytics',
+      ]);
     });
 
     it('returns menus, meals, and food-assignment for Worker role', () => {
@@ -35,6 +40,7 @@ describe('activitiesConfig', () => {
         'meals',
         'food-assignment',
         'selection-status',
+        'user-management',
         'budgets',
         'analytics',
         'mark-holidays',

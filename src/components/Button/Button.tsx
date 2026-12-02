@@ -8,6 +8,7 @@ export type ButtonVariant =
   | 'ghost'
   | 'tertiary'
   | 'outline'
+  | 'gradient'
   | 'none';
 
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
@@ -16,6 +17,8 @@ export interface IButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEleme
   'aria-label'?: string;
   label?: React.ReactNode;
   icon?: React.ReactNode;
+  rightIcon?: React.ReactNode;
+  iconPosition?: 'left' | 'right';
   iconOnly?: boolean;
   children?: React.ReactNode;
   variant?: ButtonVariant;
@@ -28,6 +31,15 @@ export interface IButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEleme
   className?: string;
 }
 
+const gradientStyles = [
+  'font-semibold text-white hover:border-[#003d22] active:border-[#00331c]',
+  'bg-gradient-to-b from-[#0d8a5e] to-[#00633d] hover:from-[#109868] hover:to-[#006e44] active:from-[#005a37] active:to-[#00633d]',
+  'dark:from-[#10b981] dark:to-[#077245] dark:hover:from-[#22c58e] dark:hover:to-[#098250] dark:active:from-[#06633c] dark:active:to-[#077245] dark:border-[#055a36]',
+  'shadow-[inset_0_1px_0_0_rgba(255,255,255,0.4),inset_0_0_0_1px_rgba(255,255,255,0.15)]',
+  'hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.5),inset_0_0_0_1px_rgba(255,255,255,0.2)]',
+  'active:shadow-[inset_0_1px_2px_0_rgba(0,0,0,0.25)]',
+].join(' ');
+
 const variantStyles: Record<ButtonVariant, string> = {
   primary: 'bg-primary hover:bg-primary-hover text-white shadow-2xs font-semibold',
   secondary: 'bg-secondary hover:bg-secondary-hover text-white shadow-2xs font-semibold',
@@ -36,6 +48,7 @@ const variantStyles: Record<ButtonVariant, string> = {
   tertiary: 'bg-surface-muted text-text-primary hover:bg-surface font-medium border border-border',
   outline:
     'bg-transparent border border-border text-text-primary hover:bg-surface-muted font-semibold shadow-2xs',
+  gradient: gradientStyles,
   none: '',
 };
 
@@ -46,6 +59,7 @@ const iconOnlyVariantStyles: Record<ButtonVariant, string> = {
   ghost: 'text-text-secondary hover:text-text-primary',
   tertiary: 'text-text-muted hover:text-text-primary',
   outline: 'text-text-primary hover:text-primary',
+  gradient: gradientStyles,
   none: '',
 };
 
@@ -67,6 +81,8 @@ export default function Button({
   'aria-label': ariaLabel,
   label,
   icon,
+  rightIcon,
+  iconPosition = 'left',
   iconOnly = false,
   children,
   variant = 'primary',
@@ -129,8 +145,10 @@ export default function Button({
             </>
           ) : (
             <>
-              {icon}
+              {iconPosition !== 'right' && icon}
               {label && <span>{label}</span>}
+              {iconPosition === 'right' && icon}
+              {rightIcon}
             </>
           )}
         </div>

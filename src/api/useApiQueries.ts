@@ -32,11 +32,18 @@ import {
 } from './Services/MealServices';
 import {
   mealSelectionService,
+  type AdminBatchUpdateSelectionsPayload,
+  type ActivateWeeklySelectionsPayload,
   type CreateSelectionRequest,
+  type MealSelectionFilter,
   type ReplaceWeeklyMealsBatchRequest,
   type ReplaceWeeklyMealRequest,
   type WeeklyHistoryFilterParams,
 } from './Services/MealSelectionServices';
+import {
+  notificationService,
+  type CustomNotifyPayload,
+} from './Services/NotificationServices';
 import {
   menuService,
   type AssignMealsRequest,
@@ -49,11 +56,16 @@ import {
   type UpdatePresetRequest,
 } from './Services/PresetServices';
 import {
+  roleService,
+} from './Services/RoleServices';
+import {
   userService,
   type ChangePasswordRequest,
+  type CreateUserLeaveRequest,
   type PatchUserPreferencesRequest,
   type UpdateUserPreferencesRequest,
   type UpdateUserRequest,
+  type UserLeave,
 } from './Services/UserServices';
 import {
   weekMenuScheduleService,
@@ -80,8 +92,12 @@ export const useFoodLibraryByGroupQuery = (foodGroup: FoodGroup) =>
     queryFn: () => foodLibraryService.getByFoodGroup(foodGroup),
   });
 
-export const useMenusQuery = () =>
-  useQuery({ queryKey: queryKeys.menus, queryFn: menuService.getAll });
+export const useMenusQuery = (options?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: queryKeys.menus,
+    queryFn: menuService.getAll,
+    enabled: options?.enabled ?? true,
+  });
 
 export const useMenuQuery = (menuId: number) =>
   useQuery({
@@ -90,18 +106,22 @@ export const useMenuQuery = (menuId: number) =>
     enabled: Number.isInteger(menuId) && menuId > 0,
   });
 
-export const useMenuDaysQuery = (menuId: number) =>
+export const useMenuDaysQuery = (menuId: number, options?: { enabled?: boolean }) =>
   useQuery({
     queryKey: queryKeys.menuDays(menuId),
     queryFn: () => menuService.getDays(menuId),
-    enabled: Number.isInteger(menuId) && menuId > 0,
+    enabled: Number.isInteger(menuId) && menuId > 0 && (options?.enabled ?? true),
   });
 
-export const useMenuMealsQuery = (menuId: number, userId?: number) =>
+export const useMenuMealsQuery = (
+  menuId: number,
+  userId?: number,
+  options?: { enabled?: boolean },
+) =>
   useQuery({
     queryKey: queryKeys.menuMeals(menuId, userId),
     queryFn: () => menuService.getMeals(menuId, userId),
-    enabled: Number.isInteger(menuId) && menuId > 0,
+    enabled: Number.isInteger(menuId) && menuId > 0 && (options?.enabled ?? true),
   });
 
 export const useMealDetailsQuery = (foodCode: string | null | undefined) =>
@@ -113,16 +133,27 @@ export const useMealDetailsQuery = (foodCode: string | null | undefined) =>
 export const useWeekSchedulesQuery = () =>
   useQuery({ queryKey: queryKeys.weekSchedules, queryFn: weekMenuScheduleService.getAll });
 
-export const useWeekScheduleQuery = (week: number, year: number) =>
+export const useWeekScheduleQuery = (
+  week: number,
+  year: number,
+  options?: { enabled?: boolean },
+) =>
   useQuery({
     queryKey: queryKeys.weekSchedule(week, year),
     queryFn: () => weekMenuScheduleService.getByWeekYear(week, year),
-    enabled: Number.isInteger(week) && Number.isInteger(year),
+    enabled: (options?.enabled ?? true) && Number.isInteger(week) && Number.isInteger(year),
     retry: false,
   });
 
-export const useUsersQuery = () =>
-  useQuery({ queryKey: queryKeys.users, queryFn: userService.getAll });
+export const useUsersQuery = (options?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: queryKeys.users,
+    queryFn: userService.getAll,
+    enabled: options?.enabled ?? true,
+  });
+
+export const useRolesQuery = () =>
+  useQuery({ queryKey: queryKeys.roles, queryFn: roleService.getAll });
 
 export const usePresetsQuery = () =>
   useQuery({ queryKey: queryKeys.presets, queryFn: presetService.getAll });
@@ -146,6 +177,16 @@ export const useWeeklySelectionsQuery = (userId: number | undefined, date: strin
     queryKey: queryKeys.weeklySelections(userId ?? 0, date),
     queryFn: () => mealSelectionService.getWeeklyByUser(userId!, date),
     enabled: Boolean(userId),
+  });
+
+export const useSelectionsQuery = (
+  filter?: MealSelectionFilter,
+  options?: { enabled?: boolean },
+) =>
+  useQuery({
+    queryKey: queryKeys.selections(filter),
+    queryFn: () => mealSelectionService.getAll(filter),
+    enabled: options?.enabled ?? true,
   });
 
 export const useWeeklyMealReportQuery = (date: string) =>
@@ -467,11 +508,15 @@ export const useHolidaysQuery = (year?: number) =>
     queryFn: () => holidayService.getAll(year),
   });
 
-export const useWeeklyHolidaysQuery = (week: number, year: number) =>
+export const useWeeklyHolidaysQuery = (
+  week: number,
+  year: number,
+  options?: { enabled?: boolean },
+) =>
   useQuery({
     queryKey: queryKeys.weeklyHolidays(week, year),
     queryFn: () => holidayService.getWeeklyHolidays(week, year),
-    enabled: week > 0 && year > 0,
+    enabled: week > 0 && year > 0 && (options?.enabled ?? true),
   });
 
 export const useCreateHolidayMutation = () => {
@@ -545,13 +590,30 @@ export const useUserLeavesQuery = (userId: number | undefined, options?: { enabl
     enabled: (options?.enabled ?? true) && Boolean(userId),
   });
 
-
 export const useUpdateUserProfileMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: UpdateUserRequest }) => userService.update(id, data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.userProfile() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
+    },
+  });
+};
+
+export const useUpdateUserMutation = useUpdateUserProfileMutation;
+
+export const useCreateUserLeaveMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, data }: { userId: number; data: CreateUserLeaveRequest }) =>
+      userService.createUserLeave(userId, data),
+    onSuccess: (createdLeave, { userId }) => {
+      queryClient.setQueryData<UserLeave[]>(queryKeys.userLeaves(userId), (prev) => {
+        const existing = Array.isArray(prev) ? prev : [];
+        return [createdLeave, ...existing];
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.userLeaves(userId) });
     },
   });
 };
@@ -623,10 +685,6 @@ export const useBulkDeleteGuestSelectionsMutation = () => {
     },
   });
 };
-
-
-
-
 
 // --- Budgets ---
 export const useBudgetsQuery = (params?: { date?: string; startDate?: string; endDate?: string }) =>
@@ -715,6 +773,121 @@ export const useFoodArrivalMutation = () => {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['meal-selections'] });
       void queryClient.invalidateQueries({ queryKey: ['analytics'] });
+    },
+  });
+};
+
+
+// --- Auto Select ---
+export const useAutoSelectMutation = () => {
+  return useMutation({
+    mutationFn: (menuId: number) => mealSelectionService.autoSelect(menuId),
+  });
+};
+
+export const useAdminBatchUpdateSelectionsMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: AdminBatchUpdateSelectionsPayload) =>
+      mealSelectionService.adminBatchUpdate(data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['meal-selections'] });
+      void queryClient.invalidateQueries({ queryKey: ['selections'] });
+    },
+  });
+};
+
+export const useActivateWeeklySelectionsMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: ActivateWeeklySelectionsPayload) =>
+      mealSelectionService.activateWeekly(data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['week-menu-schedule'] });
+      void queryClient.invalidateQueries({ queryKey: ['weekMenuSchedule'] });
+      void queryClient.invalidateQueries({ queryKey: ['meal-selections'] });
+      void queryClient.invalidateQueries({ queryKey: ['selections'] });
+      void queryClient.invalidateQueries({ queryKey: ['weekly-selections'] });
+    },
+  });
+};
+
+export const useCustomNotifyMutation = () => {
+  return useMutation({
+    mutationFn: (data: CustomNotifyPayload) => notificationService.customNotify(data),
+  });
+};
+
+export const useNotifyUnselectedReminderMutation = () => {
+  return useMutation({
+    mutationFn: (data?: { weekMenuScheduleId?: number }) =>
+      notificationService.notifyUnselectedReminder(data),
+  });
+};
+
+
+// --- Taste Profiles & Recap (Wrapped) ---
+import {
+  tasteProfileService,
+  type TasteProfileRecapParams,
+} from './Services/TasteProfileServices';
+
+export const useTasteProfileRecapQuery = (
+  params?: TasteProfileRecapParams,
+  options?: { enabled?: boolean },
+) =>
+  useQuery({
+    queryKey: queryKeys.tasteProfileRecap(params),
+    queryFn: () => tasteProfileService.getRecap(params),
+    enabled: options?.enabled ?? true,
+  });
+
+export const useTasteProfileByUserQuery = (
+  userId: number | undefined,
+  year?: number,
+  options?: { enabled?: boolean },
+) =>
+  useQuery({
+    queryKey: queryKeys.tasteProfileByUser(userId ?? 0, year),
+    queryFn: () => tasteProfileService.getByUserId(userId!, year ? { year } : undefined),
+    enabled: (options?.enabled ?? true) && Boolean(userId),
+  });
+
+export const useTasteProfilesQuery = (year?: number, options?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: queryKeys.tasteProfiles(year),
+    queryFn: () => tasteProfileService.getAll(year ? { year } : undefined),
+    enabled: options?.enabled ?? true,
+  });
+
+export const useRecomputeTasteProfileMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, year }: { userId: number; year?: number }) =>
+      tasteProfileService.recomputeByUserId(userId, year ? { year } : undefined),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['taste-profiles'] });
+    },
+  });
+};
+
+export const useSyncAllTasteProfilesMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params?: { year?: number }) => tasteProfileService.syncAll(params),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['taste-profiles'] });
+    },
+  });
+};
+
+export const useSyncUserTasteProfileMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, year }: { userId: number; year?: number }) =>
+      tasteProfileService.syncByUser(userId, year ? { year } : undefined),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['taste-profiles'] });
     },
   });
 };

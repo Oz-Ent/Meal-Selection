@@ -1,8 +1,14 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import Modal from './Modal';
 
 describe('Modal Component', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
   afterEach(() => {
+    jest.runOnlyPendingTimers();
+    jest.useRealTimers();
     jest.clearAllMocks();
     document.body.style.overflow = 'auto';
   });
@@ -162,6 +168,128 @@ describe('Modal Component', () => {
       fireEvent.click(closeBtn);
 
       expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Enter and Exit Transitions', () => {
+    it('animates in with 150ms ease-out transition when isOpen is true for center variant', () => {
+      render(
+        <Modal {...defaultProps} isOpen={true} variant="center">
+          <div data-testid="content">Animated Center</div>
+        </Modal>,
+      );
+
+      const content = screen.getByTestId('content');
+      const dialog = content.parentElement?.parentElement;
+      const backdrop = dialog?.parentElement;
+
+      expect(backdrop).toHaveClass('transition-opacity', 'duration-150', 'ease-out', 'opacity-0');
+      expect(dialog).toHaveClass('duration-150', 'ease-out', 'opacity-0', 'scale-95', 'translate-y-1');
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(backdrop).toHaveClass('opacity-100');
+      expect(dialog).toHaveClass('opacity-100', 'scale-100', 'translate-y-0');
+    });
+
+    it('animates in with slide-up transform for bottom variant', () => {
+      render(
+        <Modal {...defaultProps} isOpen={true} variant="bottom">
+          <div data-testid="content">Animated Bottom</div>
+        </Modal>,
+      );
+
+      const content = screen.getByTestId('content');
+      const dialog = content.parentElement?.parentElement;
+
+      expect(dialog).toHaveClass('duration-150', 'ease-out', 'opacity-0', 'translate-y-4');
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(dialog).toHaveClass('opacity-100', 'translate-y-0', 'sm:scale-100');
+    });
+
+    it('animates out for 150ms when isOpen changes from true to false before unmounting', () => {
+      const onClose = jest.fn();
+      const { rerender } = render(
+        <Modal {...defaultProps} isOpen={true} onClose={onClose}>
+          <div data-testid="content">Closing Content</div>
+        </Modal>,
+      );
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      const dialog = screen.getByTestId('content').parentElement?.parentElement;
+      const backdrop = dialog?.parentElement;
+      expect(dialog).toHaveClass('opacity-100', 'scale-100');
+
+      rerender(
+        <Modal {...defaultProps} isOpen={false} onClose={onClose}>
+          <div data-testid="content">Closing Content</div>
+        </Modal>,
+      );
+
+      // Still mounted during 150ms exit animation, with closed classes and pointer-events disabled
+      expect(screen.getByTestId('content')).toBeInTheDocument();
+      expect(backdrop).toHaveClass('opacity-0', 'pointer-events-none');
+      expect(dialog).toHaveClass('opacity-0', 'scale-95', 'translate-y-1');
+      if (backdrop) {
+        fireEvent.click(backdrop);
+        expect(onClose).not.toHaveBeenCalled();
+      }
+
+      act(() => {
+        jest.advanceTimersByTime(149);
+      });
+      expect(screen.getByTestId('content')).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
+
+    it('cancels exit unmount and animates back in if reopened before 150ms elapses', () => {
+      const { rerender } = render(
+        <Modal {...defaultProps} isOpen={true}>
+          <div data-testid="content">Toggle Content</div>
+        </Modal>,
+      );
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      rerender(
+        <Modal {...defaultProps} isOpen={false}>
+          <div data-testid="content">Toggle Content</div>
+        </Modal>,
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(75);
+      });
+      expect(screen.getByTestId('content')).toBeInTheDocument();
+
+      rerender(
+        <Modal {...defaultProps} isOpen={true}>
+          <div data-testid="content">Toggle Content</div>
+        </Modal>,
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(150);
+      });
+
+      const dialog = screen.getByTestId('content').parentElement?.parentElement;
+      expect(screen.getByTestId('content')).toBeInTheDocument();
+      expect(dialog).toHaveClass('opacity-100', 'scale-100');
     });
   });
 });

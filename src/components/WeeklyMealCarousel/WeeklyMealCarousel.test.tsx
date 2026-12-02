@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { WeeklyMealCarousel, type CarouselMealItem } from './WeeklyMealCarousel';
 
-// Mock Swiper
 jest.mock('swiper/react', () => ({
   Swiper: ({ children, className }: { children?: ReactNode; className?: string }) => (
     <div data-testid="swiper-carousel" className={className}>
@@ -15,16 +14,6 @@ jest.mock('swiper/react', () => ({
       {children}
     </div>
   ),
-}));
-
-jest.mock('swiper/modules', () => ({
-  Pagination: jest.fn(),
-}));
-
-const mockNavigate = jest.fn();
-jest.mock('react-router-dom', () => ({
-  ...jest.requireActual('react-router-dom'),
-  useNavigate: () => mockNavigate,
 }));
 
 const sampleItems: CarouselMealItem[] = [
@@ -61,153 +50,141 @@ const sampleItems: CarouselMealItem[] = [
   {
     day: 'Thursday',
     dayName: 'Thursday',
-    mealName: 'Omotuo With Groundnut Soup',
-    imageUrl: '/images/omotuo.jpg',
+    mealName: 'Unavailable',
+    imageUrl: '',
     hasSelection: true,
-    isUnavailable: false,
+    isUnavailable: true,
     isHoliday: false,
     isToday: false,
   },
   {
     day: 'Friday',
     dayName: 'Friday',
-    mealName: 'Kenkey With Grilled Tilapia',
+    mealName: 'Holiday',
     imageUrl: '',
     hasSelection: true,
     isUnavailable: false,
-    isHoliday: false,
+    isHoliday: true,
     isToday: false,
   },
 ];
 
 describe('WeeklyMealCarousel Component', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('renders all meal slides with day badges and meal titles', () => {
+  it('renders swipable carousel slides with surface cards', () => {
     render(
       <MemoryRouter>
         <WeeklyMealCarousel items={sampleItems} defaultIndex={0} />
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
+    expect(screen.getByTestId('swiper-carousel')).toBeInTheDocument();
+    expect(screen.getAllByTestId('swiper-slide')).toHaveLength(5);
     expect(screen.getByText('Today')).toBeInTheDocument();
     expect(screen.getByText('Tuesday')).toBeInTheDocument();
-    expect(screen.getByText('Wednesday')).toBeInTheDocument();
-    expect(screen.getByText('Thursday')).toBeInTheDocument();
-    expect(screen.getByText('Friday')).toBeInTheDocument();
-
     expect(
-      screen.getByText('Indomie Noodles Fried Egg And Sausages- Chopped Kpakpo Shito')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Assorted Fried Rice With Chicken Wings')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Chicken Wrap With Fries And Chicken Wings')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Omotuo With Groundnut Soup')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Kenkey With Grilled Tilapia')
+      screen.getByText('Indomie Noodles Fried Egg And Sausages- Chopped Kpakpo Shito'),
     ).toBeInTheDocument();
   });
 
-  it('navigates to /select-meal when day badge edit button is clicked', () => {
-    render(
-      <MemoryRouter>
-        <WeeklyMealCarousel items={sampleItems} defaultIndex={0} />
-      </MemoryRouter>
-    );
-
-    const editBadge = screen.getByLabelText('Edit selection for Monday');
-    fireEvent.click(editBadge);
-
-    expect(mockNavigate).toHaveBeenCalledWith('/select-meal');
-  });
-
-  it('calls custom onEdit callback when provided and edit badge is clicked', () => {
+  it('triggers onEdit callback with clicked card index', () => {
     const handleEdit = jest.fn();
-
     render(
       <MemoryRouter>
         <WeeklyMealCarousel items={sampleItems} defaultIndex={0} onEdit={handleEdit} />
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
-    const editBadge = screen.getByLabelText('Edit selection for Tuesday');
-    fireEvent.click(editBadge);
+    const tuesdayCard = screen.getByText('Tuesday').closest('article');
+    expect(tuesdayCard).not.toBeNull();
+    tuesdayCard?.click();
 
-    expect(handleEdit).toHaveBeenCalled();
+    expect(handleEdit).toHaveBeenCalledWith(1);
   });
 
-  it('renders 5 pagination dots for the 5 days', () => {
+  it('renders unavailable webp icon for unavailable days', () => {
     render(
       <MemoryRouter>
         <WeeklyMealCarousel items={sampleItems} defaultIndex={0} />
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
-    const dots = screen.getAllByRole('button', { name: /Go to slide/i });
-    expect(dots).toHaveLength(5);
+    const unavailableImg = screen.getByAltText('Unavailable');
+    expect(unavailableImg).toBeInTheDocument();
+    expect(unavailableImg).toHaveAttribute('src');
   });
 
-  it('renders loading progress indicator when isLoading is true', () => {
-    render(
-      <MemoryRouter>
-        <WeeklyMealCarousel isLoading={true} items={[]} />
-      </MemoryRouter>
-    );
-
-    expect(screen.getByTestId('carousel-loading-indicator')).toBeInTheDocument();
-    expect(screen.getByText('Loading your selections')).toBeInTheDocument();
-    expect(screen.getByText("Fetching this week's meal plan...")).toBeInTheDocument();
-    expect(screen.queryByTestId('swiper-carousel')).not.toBeInTheDocument();
-  });
-
-  it('renders full-bleed background images for items with valid imageUrl', () => {
+  it('renders CalendarBadge for holiday days', () => {
     render(
       <MemoryRouter>
         <WeeklyMealCarousel items={sampleItems} defaultIndex={0} />
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
-    const indomieImg = screen.getByAltText('Indomie Noodles Fried Egg And Sausages- Chopped Kpakpo Shito');
-    expect(indomieImg).toBeInTheDocument();
-    expect(indomieImg).toHaveAttribute('src', '/images/indomie.jpg');
-    expect(indomieImg).toHaveClass('object-cover');
+    const holidayCalendarBadge = screen.getByAltText('Calendar Date');
+    expect(holidayCalendarBadge).toBeInTheDocument();
   });
 
-  it('falls back to default stylized card if image fails to load (onError)', () => {
+  it('stretches the first card width when it is active (index 0)', () => {
     render(
       <MemoryRouter>
         <WeeklyMealCarousel items={sampleItems} defaultIndex={0} />
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
-    const indomieImg = screen.getByAltText('Indomie Noodles Fried Egg And Sausages- Chopped Kpakpo Shito');
-    fireEvent.error(indomieImg);
-
-    // After error, fallback bowl should be shown with drop shadow
-    const fallbackImgs = screen.getAllByAltText('Indomie Noodles Fried Egg And Sausages- Chopped Kpakpo Shito');
-    expect(fallbackImgs.length).toBeGreaterThan(0);
-    expect(fallbackImgs[0]).toHaveClass('drop-shadow-[0_14px_24px_rgba(0,0,0,0.75)]');
+    const firstCard = screen.getByTestId('carousel-card-0');
+    expect(firstCard).toHaveAttribute('data-is-stretched', 'true');
+    expect(firstCard).toHaveClass('w-[calc(100%+1.25rem)]', '-ml-5', 'sm:w-[calc(100%+1.75rem)]', 'sm:-ml-7');
   });
 
-  it('navigates when meal title area is clicked', () => {
+  it('does not stretch the first card width when it is inactive', () => {
     render(
       <MemoryRouter>
-        <WeeklyMealCarousel items={sampleItems} defaultIndex={0} />
-      </MemoryRouter>
+        <WeeklyMealCarousel items={sampleItems} defaultIndex={1} />
+      </MemoryRouter>,
     );
 
-    const mealTitle = screen.getByText('Indomie Noodles Fried Egg And Sausages- Chopped Kpakpo Shito');
-    fireEvent.click(mealTitle.closest('div')!);
+    const firstCard = screen.getByTestId('carousel-card-0');
+    expect(firstCard).toHaveAttribute('data-is-stretched', 'false');
+    expect(firstCard).toHaveClass('w-full');
+    expect(firstCard).not.toHaveClass('-ml-5');
+  });
 
-    expect(mockNavigate).toHaveBeenCalledWith('/select-meal');
+  it('keeps middle cards normal width when they are active', () => {
+    render(
+      <MemoryRouter>
+        <WeeklyMealCarousel items={sampleItems} defaultIndex={2} />
+      </MemoryRouter>,
+    );
+
+    const middleCard = screen.getByTestId('carousel-card-2');
+    expect(middleCard).toHaveAttribute('data-is-stretched', 'false');
+    expect(middleCard).toHaveClass('w-full');
+    expect(middleCard).not.toHaveClass('-ml-5');
+  });
+
+  it('stretches the final card width when it is active', () => {
+    render(
+      <MemoryRouter>
+        <WeeklyMealCarousel items={sampleItems} defaultIndex={4} />
+      </MemoryRouter>,
+    );
+
+    const lastCard = screen.getByTestId('carousel-card-4');
+    expect(lastCard).toHaveAttribute('data-is-stretched', 'true');
+    expect(lastCard).toHaveClass('w-[calc(100%+1.25rem)]', 'sm:w-[calc(100%+1.75rem)]');
+    expect(lastCard).not.toHaveClass('-ml-5');
+  });
+
+  it('keeps card at normal width without stretching when there is only one item', () => {
+    render(
+      <MemoryRouter>
+        <WeeklyMealCarousel items={[sampleItems[0]]} defaultIndex={0} />
+      </MemoryRouter>,
+    );
+
+    const onlyCard = screen.getByTestId('carousel-card-0');
+    expect(onlyCard).toHaveAttribute('data-is-stretched', 'false');
+    expect(onlyCard).toHaveClass('w-full');
+    expect(onlyCard).not.toHaveClass('-ml-5');
   });
 });
-
-

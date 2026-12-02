@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Utensils } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Modal from '../../../components/Modal/Modal';
 import Skeleton from '../../../components/Skeleton/Skeleton';
 import Button from '../../../components/Button/Button';
@@ -10,14 +10,20 @@ import InputField from '../../../components/InputField/InputField';
 import { useWeeklySelectionsQuery } from '../../../api/useApiQueries';
 import { days } from '../../../utils/Enums/DayOfWeek';
 import type { User } from '../../../api/Services/UserServices';
-import type { WeeklyUserMealSelection } from '../../../api/Services/MealSelectionServices';
+import type {
+  FulfillmentStatus,
+  SelectionType,
+  WeeklyUserMealSelection,
+} from '../../../api/Services/MealSelectionServices';
 
 export interface WeeklySelectionItemDisplay {
   day: string;
   mealName: string;
   mealImagePath?: string | null;
   calories?: number | null;
-  selectionType?: 'MEAL' | 'UNAVAILABLE' | 'HOLIDAY';
+  selectionType?: SelectionType;
+  fulfillmentStatus?: FulfillmentStatus;
+  fulfillmentNote?: string | null;
   isGuest?: boolean;
   guestQuantities?: Array<{ mealName: string; quantity: number }>;
 }
@@ -41,6 +47,7 @@ export interface ViewUserSelectionsModalProps {
     disabled?: boolean;
   };
   showCancelButton?: boolean;
+  showEditButton?: boolean;
   onEdit?: () => void;
   showSaveAsPresetCheckbox?: boolean;
   saveAsPresetChecked?: boolean;
@@ -62,6 +69,7 @@ export function ViewUserSelectionsModal({
   directSelections,
   confirmButton,
   showCancelButton = false,
+  showEditButton = false,
   onEdit,
   showSaveAsPresetCheckbox = false,
   saveAsPresetChecked = false,
@@ -90,26 +98,27 @@ export function ViewUserSelectionsModal({
       return { mealSelectionsMap: {}, isSelfSelected: false, selectedByOtherName: null };
     }
 
-    let selectionsMap: Partial<Record<string, WeeklyUserMealSelection>> = {};
-
-    if (rawData.mealSelections && typeof rawData.mealSelections === 'object') {
-      selectionsMap = rawData.mealSelections;
-    } else if (Array.isArray(rawData)) {
-      for (const item of rawData) {
-        const dayKey = (item.menuDay?.day || item.dayName || item.day || '')?.toString().toUpperCase();
-        if (dayKey) {
-          selectionsMap[dayKey] = {
-            id: item.id || 0,
-            mealName: item.mealName || item.dayMeal?.meal?.name || item.meal?.name || '',
-            mealID: item.dayMeal?.meal?.id || item.meal?.id || null,
-            mealImagePath: item.mealImagePath || item.dayMeal?.meal?.imagePath || item.meal?.imagePath || null,
-            foodCode: item.foodCode || '',
-            calories: item.calories || item.dayMeal?.meal?.calories || item.meal?.calories || null,
-            selectionType: item.selectionType || (item.dayMeal ? 'MEAL' : undefined),
-          };
-        }
-      }
-    }
+    const selectionsMap: Partial<Record<string, WeeklyUserMealSelection>> =
+      rawData.mealSelections ??
+      (Array.isArray(rawData)
+        ? Object.fromEntries(
+            rawData.map((item: any) => [
+              (item.menuDay?.day || item.dayName || item.day || '').toString().toUpperCase(),
+              {
+                id: item.id || 0,
+                mealName: item.mealName || item.dayMeal?.meal?.name || item.meal?.name || '',
+                mealID: item.mealID || item.dayMeal?.meal?.id || null,
+                mealImagePath: item.mealImagePath || item.dayMeal?.meal?.imagePath || null,
+                foodCode: item.foodCode || '',
+                calories: item.calories || null,
+                selectionType: item.selectionType || (item.dayMeal ? 'MEAL' : undefined),
+                fulfillmentStatus: item.fulfillmentStatus,
+                fulfilledAt: item.fulfilledAt,
+                fulfillmentNote: item.fulfillmentNote,
+              },
+            ]),
+          )
+        : {});
 
     const createdById = rawData.createdById;
     const createdForId = rawData.createdForId ?? userId;
@@ -132,6 +141,8 @@ export function ViewUserSelectionsModal({
       navigate(
         `/select-meal?forSomeone=true&userId=${user.id}&week=${selectedWeek}&year=${selectedYear}`,
       );
+    } else {
+      navigate('/select-meal');
     }
   };
 
@@ -139,6 +150,7 @@ export function ViewUserSelectionsModal({
 
   const title = customTitle || user?.name || 'Meal Selections';
   const hasFooter = Boolean(confirmButton || showCancelButton);
+  const canShowEditButton = showEditButton || (isQueryMode && !isLoading && !isSelfSelected);
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} variant="center" showCloseButton>
@@ -163,17 +175,6 @@ export function ViewUserSelectionsModal({
               </div>
             ) : null}
           </div>
-
-          {/* Edit Button: only visible in query mode when loaded and not self-selected */}
-          {isQueryMode && !isLoading && !isSelfSelected && (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Utensils size={13} />}
-              label="Edit Meals"
-              onClick={handleEditForUser}
-            />
-          )}
         </div>
 
         {/* Modal Body */}
@@ -185,7 +186,6 @@ export function ViewUserSelectionsModal({
           <div className="space-y-2.5 max-h-[400px] overflow-y-auto overscroll-contain pr-1">
             {directSelections
               ? directSelections.map((item, idx) => {
-
                   return (
                     <div
                       key={item.day || idx}
@@ -197,14 +197,23 @@ export function ViewUserSelectionsModal({
                         </span>
 
                         <div className="flex items-center gap-3 min-w-0 flex-1">
-
                           <div className="min-w-0 flex-1">
                             <p className="text-xs sm:text-sm font-semibold text-text-primary truncate">
                               {item.mealName}
                             </p>
+                            {item.fulfillmentNote && (
+                              <p className="text-[11px] text-text-secondary truncate">
+                                Note: {item.fulfillmentNote}
+                              </p>
+                            )}
                           </div>
                         </div>
 
+                        {item.fulfillmentStatus === 'FULFILLED' ? (
+                          <Badge variant="success" size="xs" label="Fulfilled" />
+                        ) : item.fulfillmentStatus === 'NOT_FULFILLED' ? (
+                          <Badge variant="danger" size="xs" label="Not Fulfilled" />
+                        ) : null}
                       </div>
 
                       {/* Nested Guest multi-dish breakdown */}
@@ -227,13 +236,15 @@ export function ViewUserSelectionsModal({
                   const selection = mealSelectionsMap[day.toUpperCase()];
                   const selectionType =
                     selection?.selectionType || (selection?.mealName ? 'MEAL' : undefined);
-                  const isUnavailable = selectionType === 'UNAVAILABLE' || selection?.mealName === 'Unavailable';
+                  const isUnavailable =
+                    selectionType === 'UNAVAILABLE' ||
+                    selectionType === 'NO_MEAL' ||
+                    selection?.mealName === 'Unavailable';
                   const isHoliday = selectionType === 'HOLIDAY' || selection?.mealName === 'Holiday';
 
                   const mealName =
                     selection?.mealName ||
                     (isUnavailable ? 'Unavailable' : isHoliday ? 'Holiday' : 'No selection');
-
 
                   return (
                     <div
@@ -248,11 +259,36 @@ export function ViewUserSelectionsModal({
                           <p className="text-xs sm:text-sm font-semibold text-text-primary truncate">
                             {mealName}
                           </p>
+                          {selection?.fulfillmentNote && (
+                            <p className="text-[11px] text-text-secondary truncate">
+                              Note: {selection.fulfillmentNote}
+                            </p>
+                          )}
                         </div>
                       </div>
+
+                      {selection?.fulfillmentStatus === 'FULFILLED' ? (
+                        <Badge variant="success" size="xs" label="Fulfilled" />
+                      ) : selection?.fulfillmentStatus === 'NOT_FULFILLED' ? (
+                        <Badge variant="danger" size="xs" label="Not Fulfilled" />
+                      ) : null}
                     </div>
                   );
                 })}
+          </div>
+        )}
+
+        {/* Edit Selections Button: centered under selections, ghost / tertiary, no background or border */}
+        {canShowEditButton && !isLoading && (
+          <div className="flex justify-center mt-3 pt-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Edit selections"
+              rightIcon={<ArrowRight size={14} />}
+              onClick={handleEditForUser}
+              className="text-text-secondary hover:text-text-primary"
+            />
           </div>
         )}
 
@@ -260,13 +296,13 @@ export function ViewUserSelectionsModal({
         {showSaveAsPresetCheckbox && (
           <div className="w-full mt-4 pt-3 border-t border-border flex flex-col gap-3 text-left">
             {saveAsPresetChecked && (
-                <InputField
-                  id="preset-name-input"
-                  value={presetName ?? ''}
-                  onChange={(e) => onPresetNameChange?.(e.target.value)}
-                  placeholder={defaultPresetName || 'Enter preset name'}
-                  autoFocus
-                />
+              <InputField
+                id="preset-name-input"
+                value={presetName ?? ''}
+                onChange={(e) => onPresetNameChange?.(e.target.value)}
+                placeholder={defaultPresetName || 'Enter preset name'}
+                autoFocus
+              />
             )}
             <Checkbox
               label="Save selections as preset"

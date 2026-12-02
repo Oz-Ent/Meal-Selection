@@ -59,7 +59,7 @@ describe('ViewUserSelectionsModal Component', () => {
 
     expect(screen.getByText('Jane Doe')).toBeInTheDocument();
     expect(screen.getByTestId('skeleton-container')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /edit meals/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit selections/i })).not.toBeInTheDocument();
   });
 
   it('renders user selections with badges and shows edit button when loaded and not self-selected', () => {
@@ -104,7 +104,7 @@ describe('ViewUserSelectionsModal Component', () => {
 
     expect(screen.getByText('Jane Doe')).toBeInTheDocument();
     expect(screen.getByText(/selected by admin user/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /edit meals/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /edit selections/i })).toBeInTheDocument();
     expect(screen.getByText('Jollof Rice')).toBeInTheDocument();
     expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Holiday').length).toBeGreaterThanOrEqual(1);

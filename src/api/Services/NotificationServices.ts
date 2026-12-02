@@ -1,4 +1,4 @@
-﻿import apiClient from '../axios';
+import apiClient from '../axios';
 
 export interface PushSubscriptionPayload {
   endpoint: string;
@@ -8,6 +8,14 @@ export interface PushSubscriptionPayload {
 
 export interface PushUnsubscribePayload {
   endpoint: string;
+}
+
+export interface CustomNotifyPayload {
+  userIds: number[];
+  type?: string;
+  title?: string;
+  message?: string;
+  description?: string;
 }
 
 export interface NotificationActionResponse {
@@ -36,6 +44,14 @@ export const notificationService = {
 
   notifyFoodArrived: async (data?: { weekMenuScheduleId?: number }): Promise<NotificationActionResponse> => {
     const response = await apiClient.post<NotificationActionResponse>('/notifications/food-arrived', data ?? {});
+    return response.data;
+  },
+
+  customNotify: async (data: CustomNotifyPayload): Promise<{ message: string; results?: any }> => {
+    const response = await apiClient.post<{ message: string; results?: any }>('/notifications/custom-notify', {
+      type: 'MEAL_UNSELECTED_REMINDER',
+      ...data,
+    });
     return response.data;
   },
 };

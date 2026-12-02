@@ -58,12 +58,12 @@ export function OtpVerification() {
     <div className="w-full min-h-screen bg-app-bg flex flex-col">
       <NavBar backUrl="/forgot-password/email" />
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-        <section className="flex flex-col items-center w-full max-w-md bg-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-100 text-center">
+        <section className="flex flex-col items-center w-full max-w-md bg-surface rounded-3xl p-6 sm:p-8 shadow-xl border border-border text-center">
           <img className="w-48 h-auto max-h-44 object-contain" src={OtpImage} alt="OTP" />
-          <h3 className="text-2xl font-bold text-slate-800 mt-2">OTP</h3>
-          <p className="text-center text-slate-500 text-sm max-w-xs mt-1 leading-relaxed">
+          <h3 className="text-2xl font-bold text-text-primary mt-2">OTP</h3>
+          <p className="text-center text-text-secondary text-sm max-w-xs mt-1 leading-relaxed">
             We&apos;ve sent a code to your email address{" "}
-            <span className="font-semibold text-slate-700">{email}</span>. Check your inbox and input the code.
+            <span className="font-semibold text-text-primary">{email}</span>. Check your inbox and input the code.
           </p>
 
           <div className="w-full mt-6 flex flex-col items-center">

@@ -24,6 +24,7 @@ describe('Admin Activities Component', () => {
     expect(screen.getByText('Food Assignment')).toBeInTheDocument();
     expect(screen.getByText('Mark Holidays')).toBeInTheDocument();
     expect(screen.getByText('Selection Status')).toBeInTheDocument();
+    expect(screen.getByText('User Management')).toBeInTheDocument();
   });
 
   it('navigates when activity cards are clicked', () => {
@@ -67,6 +68,23 @@ describe('Admin Activities Component', () => {
     expect(screen.getByTestId('selection-status-route')).toBeInTheDocument();
   });
 
+  it('navigates to user management route', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/activities']}>
+        <Routes>
+          <Route path="/admin/activities" element={<Activities />} />
+          <Route
+            path="/admin/user-management"
+            element={<div data-testid="user-management-route">User Management Route</div>}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByText('User Management'));
+    expect(screen.getByTestId('user-management-route')).toBeInTheDocument();
+  });
+
   it('navigates to food assignment route', () => {
     render(
       <MemoryRouter initialEntries={['/admin/activities']}>
@@ -98,4 +116,3 @@ describe('Admin Activities Component', () => {
     expect(screen.getByText(/Sign Out of Account\?/i)).toBeInTheDocument();
   });
 });
-

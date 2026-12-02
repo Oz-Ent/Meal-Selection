@@ -1,13 +1,31 @@
-﻿import apiClient from '../axios';
+import apiClient from '../axios';
 import type { User } from './UserServices';
+
+export type FulfillmentStatus = 'PENDING' | 'FULFILLED' | 'NOT_FULFILLED';
+
+export type SelectionStatusType =
+  | 'PENDING'
+  | 'SUBMITTED'
+  | 'CONFIRMED'
+  | 'LOCKED'
+  | 'CANCELLED';
+
+export type SelectionItemType = 'MEAL' | 'NO_MEAL' | 'UNAVAILABLE' | 'HOLIDAY';
+export type SelectionType = SelectionItemType;
 
 export interface Selection {
   id: number;
+  selectionId?: number;
   createdBy: number;
   createdFor: number;
   weekMenuScheduleId: number;
-  selectionStatus: 'PENDING' | 'SUBMITTED';
-  selectionType?: 'MEAL' | 'UNAVAILABLE' | 'HOLIDAY';
+  menuDayId?: number;
+  dayMealId?: number | null;
+  selectionStatus: SelectionStatusType;
+  selectionType?: SelectionItemType;
+  fulfillmentStatus?: FulfillmentStatus;
+  fulfilledAt?: string | null;
+  fulfillmentNote?: string | null;
   createdByUser: {
     id: number;
     name: string;
@@ -36,11 +54,18 @@ export interface Selection {
 export interface CreateSelectionRequest {
   id?: number;
   dayMealId?: number | null;
-  selectionType?: 'MEAL' | 'UNAVAILABLE' | 'HOLIDAY';
+  selectionType?: SelectionItemType;
   createdFor: number | null;
   guestCount?: number;
   weekMenuScheduleId: number;
   menuDayId: number;
+}
+
+export interface SubmitSelectionsResponse {
+  created?: number;
+  updated?: number;
+  count?: number;
+  message?: string;
 }
 
 export interface ReplaceWeeklyMealRequest {
@@ -66,7 +91,7 @@ export interface ReplaceWeeklyMealsBatchRequest {
 
 export interface UpdateSelectionRequest {
   dayMealId?: number | null;
-  selectionType?: 'MEAL' | 'UNAVAILABLE' | 'HOLIDAY';
+  selectionType?: SelectionItemType;
   createdBy?: number;
   createdFor?: number;
   weekMenuScheduleId?: number;
@@ -75,17 +100,40 @@ export interface UpdateSelectionRequest {
 
 export interface BatchUpdateItem {
   id: number;
-  data: UpdateSelectionRequest;
+  dayMealId?: number | null;
+  selectionType?: SelectionItemType;
+  createdFor?: number | null;
+  weekMenuScheduleId?: number;
+  menuDayId?: number;
+  data?: UpdateSelectionRequest;
+}
+
+export interface MealSelectionFilter {
+  createdBy?: number;
+  createdFor?: number;
+  week?: number;
+  weekMenuScheduleId?: number;
+  mealId?: number;
+  day?: string;
+  menuId?: number;
 }
 
 export interface WeeklyUserMealSelection {
   id: number;
+  selectionId?: number;
+  dayMealId?: number | null;
+  menuDayId?: number;
+  weekMenuScheduleId?: number;
   mealName: string;
   mealID: number | null;
   mealImagePath: string | null;
   foodCode: string;
   calories: number | null;
-  selectionType?: 'MEAL' | 'UNAVAILABLE' | 'HOLIDAY';
+  selectionType?: SelectionItemType;
+  selectionStatus?: SelectionStatusType;
+  fulfillmentStatus?: FulfillmentStatus;
+  fulfilledAt?: string | null;
+  fulfillmentNote?: string | null;
 }
 
 export interface WeeklyUserSelections {
@@ -93,7 +141,7 @@ export interface WeeklyUserSelections {
   createdBy: string;
   createdForId: number;
   createdFor: string;
-  selectionStatus: 'PENDING' | 'SUBMITTED';
+  selectionStatus: SelectionStatusType;
   mealSelections: Partial<Record<string, WeeklyUserMealSelection>>;
 }
 
@@ -104,21 +152,36 @@ export interface UserWithoutWeeklySelections {
 }
 
 export interface WeeklyReportUser {
+  selectionId?: number;
   id: number | null;
   name: string;
   createdForName: string | null;
   createdByName: string | null;
   isGuest: boolean;
   quantity: number;
+  guestCount?: number;
+  fulfillmentStatus?: FulfillmentStatus;
+  fulfilledAt?: string | null;
+  fulfillmentNote?: string | null;
 }
 
 export interface WeeklyReportMeal {
   id: number;
+  dayMealId?: number;
+  mealId?: number;
   name: string;
+  meal?: string;
+  mealName?: string;
+  mealDescription?: string | null;
   imagePath: string | null;
   calories: number | null;
   foodCode: string;
   count: number;
+  quantity?: number;
+  totalOrders?: number;
+  fulfilledCount?: number;
+  notFulfilledCount?: number;
+  pendingFulfillmentCount?: number;
   users: WeeklyReportUser[];
 }
 
@@ -202,10 +265,14 @@ export interface UserWeeklyHistoryResponse {
 
 export interface WeeklyGuestSelectionItem {
   id: number;
+  selectionId?: number;
   guestCount: number;
   weekMenuScheduleId: number;
   selectionStatus: string;
-  selectionType: 'MEAL' | 'UNAVAILABLE' | 'HOLIDAY';
+  selectionType: SelectionItemType;
+  fulfillmentStatus?: FulfillmentStatus;
+  fulfilledAt?: string | null;
+  fulfillmentNote?: string | null;
   createdByUser?: {
     id: number;
     name: string;
@@ -230,6 +297,31 @@ export interface WeeklyGuestSelectionItem {
   };
 }
 
+export interface AdminBatchUpdateSelectionsPayload {
+  selectionIds: number[];
+  dayMealId?: number | null;
+  selectionType?: SelectionItemType;
+  selectionStatus?: SelectionStatusType;
+  fulfillmentStatus?: FulfillmentStatus;
+  fulfillmentNote?: string | null;
+  guestCount?: number;
+}
+
+export interface ActivateWeeklySelectionsPayload {
+  weekNumber?: number;
+  year?: number;
+  weekMenuScheduleId?: number;
+}
+
+export interface ActivateWeeklySelectionsResponse {
+  message: string;
+  scheduleId?: number;
+  week?: number;
+  year?: number;
+  activated?: boolean;
+  autoSubmittedCount?: number;
+}
+
 export interface FoodArrivalPayload {
   weekMenuScheduleId?: number;
   menuDayId?: number;
@@ -238,18 +330,76 @@ export interface FoodArrivalPayload {
 }
 
 export interface FoodArrivalResponse {
-  message: string;
+  weekMenuScheduleId?: number;
+  menuDayId?: number;
+  message?: string;
   fulfilledCount: number;
-  unfulfilledCount: number;
+  notFulfilledCount?: number;
+  unfulfilledCount?: number;
+  unfulfilledSelectionIds?: number[];
   notification?: {
-    sent: number;
-    failed: number;
+    success?: boolean;
+    message?: string;
+    totalTargeted?: number;
+    day?: string;
+    weekMenuScheduleId?: number;
+    menuDayId?: number;
+    excludedSelectionIds?: number[];
+    sent?: number;
+    failed?: number;
   };
 }
 
+export interface AutoSelectParams {
+  menuId: number;
+  userId?: number;
+  weekMenuScheduleId?: number;
+}
+
+export interface AutoSelectMealItem {
+  id?: number;
+  menuDayId?: number;
+  dayMealId?: number | null;
+  createdFor?: number;
+  weekMenuScheduleId?: number;
+  day?: string;
+  dayName?: string;
+  mealID?: number | null;
+  mealName?: string;
+  mealImagePath?: string | null;
+  calories?: number | null;
+  selectionType?: SelectionItemType;
+  menuDay?: {
+    id: number;
+    day: string;
+  };
+  dayMeal?: {
+    id: number;
+    meal?: {
+      id: number;
+      name: string;
+      imagePath?: string | null;
+      calories?: number | null;
+    };
+  } | null;
+}
+
+export type AutoSelectResponse =
+  | AutoSelectMealItem[]
+  | {
+      mealSelections?: Partial<
+        Record<string, WeeklyUserMealSelection & { dayMealId?: number; menuDayId?: number }>
+      >;
+      selections?: AutoSelectMealItem[];
+      data?: AutoSelectMealItem[] | Partial<Record<string, WeeklyUserMealSelection>>;
+    }
+  | Partial<Record<string, WeeklyUserMealSelection & { dayMealId?: number; menuDayId?: number }>>;
+
 export const mealSelectionService = {
-  getAll: async (): Promise<Selection[]> => {
-    const response = await apiClient.get<Selection[]>('/meal-selections');
+  getAll: async (filter?: MealSelectionFilter): Promise<Selection[]> => {
+    const response = await apiClient.get<Selection[]>('/meal-selections', {
+      params: filter,
+    });
     return response.data;
   },
 
@@ -287,13 +437,6 @@ export const mealSelectionService = {
 
   getWeekly: async (date: string): Promise<WeeklyMealReport> => {
     const response = await apiClient.get<WeeklyMealReport>('/meal-selections/weekly', {
-      params: { date },
-    });
-    return response.data;
-  },
-
-  getWeeklyByDate: async (date: string): Promise<Selection[]> => {
-    const response = await apiClient.get<Selection[]>('/meal-selections/weekly/by-date', {
       params: { date },
     });
     return response.data;
@@ -389,8 +532,8 @@ export const mealSelectionService = {
     return response.data;
   },
 
-  createBatch: async (data: CreateSelectionRequest[]): Promise<{ count: number }> => {
-    const response = await apiClient.put<{ count: number }>('/meal-selections/batch', data);
+  createBatch: async (data: CreateSelectionRequest[]): Promise<SubmitSelectionsResponse> => {
+    const response = await apiClient.put<SubmitSelectionsResponse>('/meal-selections/batch', data);
     return response.data;
   },
 
@@ -404,10 +547,17 @@ export const mealSelectionService = {
     return response.data;
   },
 
-  submit: async (selectionIds: number[]): Promise<{ message: string }> => {
-    const response = await apiClient.patch<{ message: string }>('/meal-selections/submit', {
-      selectionIds,
-    });
+  submit: async (
+    dataOrIds: CreateSelectionRequest[] | number[],
+  ): Promise<SubmitSelectionsResponse> => {
+    const payload =
+      Array.isArray(dataOrIds) && typeof dataOrIds[0] === 'number'
+        ? { selectionIds: dataOrIds }
+        : dataOrIds;
+    const response = await apiClient.patch<SubmitSelectionsResponse>(
+      '/meal-selections/submit',
+      payload,
+    );
     return response.data;
   },
 
@@ -446,6 +596,7 @@ export const mealSelectionService = {
     );
     return response.data;
   },
+
   notifyFoodArrival: async (data: FoodArrivalPayload): Promise<FoodArrivalResponse> => {
     const response = await apiClient.post<FoodArrivalResponse>(
       '/meal-selections/food-arrival',
@@ -453,5 +604,39 @@ export const mealSelectionService = {
     );
     return response.data;
   },
+
+  autoSelect: async (
+    menuIdOrParams: number | AutoSelectParams,
+  ): Promise<AutoSelectResponse> => {
+    const params: AutoSelectParams =
+      typeof menuIdOrParams === 'number' ? { menuId: menuIdOrParams } : menuIdOrParams;
+    const response = await apiClient.get<AutoSelectResponse>('/meal-selections/auto-select', {
+      params,
+    });
+    return response.data;
+  },
+
+  adminBatchUpdate: async (
+    data: AdminBatchUpdateSelectionsPayload,
+  ): Promise<{ message?: string; updatedCount?: number }> => {
+    const response = await apiClient.patch<{ message?: string; updatedCount?: number }>(
+      '/meal-selections/admin/batch',
+      data,
+    );
+    return response.data;
+  },
+
+  activateWeekly: async (
+    data: ActivateWeeklySelectionsPayload,
+  ): Promise<ActivateWeeklySelectionsResponse> => {
+    const response = await apiClient.post<ActivateWeeklySelectionsResponse>(
+      '/meal-selections/weekly/activate',
+      data,
+    );
+    return response.data;
+  },
 };
 
+export const autoSelect = (
+  menuIdOrParams: number | AutoSelectParams,
+): Promise<AutoSelectResponse> => mealSelectionService.autoSelect(menuIdOrParams);
