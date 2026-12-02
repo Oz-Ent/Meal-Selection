@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check, Loader2, AlertCircle } from 'lucide-react';
 import { NavBar } from '../../components/NavBar/NavBar';
 import Modal from '../../components/Modal/Modal';
@@ -41,11 +41,13 @@ import { queryKeys } from '../../api/queryKeys';
 
 // Helpers
 import {
+  getActiveMenuDayIndex,
   getDateForDayOfWeek,
   getDateFromISOWeek,
   getISOWeekAndYear,
   isMenuDayPast,
   isMenuDayToday,
+  resolveMenuDayArrayIndex,
 } from '../../utils/dateHelpers';
 import { useAuth } from '../Auth/useAuth/useAuth';
 import { isAdminRole } from '../../utils/Enums/Roles';
@@ -101,8 +103,17 @@ function presetDraftReducer(
   }
 }
 
-export default function SelectMealPage() {
+export interface SelectMealPageProps {
+  startingIndex?: number;
+  initialSelections?: Record<number, DaySelectionValue>;
+}
+
+export default function SelectMealPage({
+  startingIndex,
+  initialSelections,
+}: SelectMealPageProps = {}) {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const isForSomeone = searchParams.get('forSomeone') === 'true';
@@ -112,8 +123,34 @@ export default function SelectMealPage() {
   const { profile } = useAuth();
   const isAdminOrHr = isAdminRole(profile?.user);
 
-  const [currentDayIndex, setCurrentDayIndex] = useState(0);
-  const [selections, setSelections] = useState<Record<number, DaySelectionValue>>({});
+  const routeState = (location.state as {
+    startingIndex?: number;
+    initialSelections?: Record<number, DaySelectionValue>;
+    initialDaySelections?: Record<
+      string,
+      {
+        dayMealId?: number | null;
+        mealID?: number | null;
+        mealName: string;
+        selectionType?: 'MEAL' | 'UNAVAILABLE' | 'HOLIDAY';
+      }
+    >;
+  } | null) ?? null;
+
+  const effectiveStartingIndex = routeState?.startingIndex ?? startingIndex;
+  const effectiveInitialSelections = initialSelections ?? routeState?.initialSelections;
+  const effectiveInitialDaySelections = routeState?.initialDaySelections;
+
+  const [currentDayIndex, setCurrentDayIndex] = useState(() =>
+    effectiveStartingIndex !== undefined &&
+    Number.isInteger(effectiveStartingIndex) &&
+    effectiveStartingIndex >= 1
+      ? Math.max(effectiveStartingIndex - 1, 0)
+      : 0,
+  );
+  const [selections, setSelections] = useState<Record<number, DaySelectionValue>>(() =>
+    effectiveInitialSelections ? { ...effectiveInitialSelections } : {},
+  );
   const [existingSelectionIds, setExistingSelectionIds] = useState<Record<number, number>>({});
   const [guestSelections, setGuestSelections] = useState<Record<number, GuestDaySelection>>({});
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
@@ -172,6 +209,63 @@ export default function SelectMealPage() {
       ? selectedUsers[0].id
       : currentUserId;
   const isBatchMode = !isGuest && selectedUsers.length > 1;
+
+  const draftStorageKey = useMemo(() => {
+    const userIdentifier = isGuest ? 'guest' : (targetUserId || currentUserId || 'me');
+    return `draft_meal_selections_${userIdentifier}_${week}_${year}`;
+  }, [isGuest, targetUserId, currentUserId, week, year]);
+
+  const hasRestoredDraftRef = useRef(false);
+
+  useEffect(() => {
+    if (hasRestoredDraftRef.current) return;
+    const hasPassedInitial = Boolean(
+      (effectiveInitialSelections && Object.keys(effectiveInitialSelections).length > 0) ||
+      (effectiveInitialDaySelections && Object.keys(effectiveInitialDaySelections).length > 0)
+    );
+    if (hasPassedInitial) {
+      hasRestoredDraftRef.current = true;
+      return;
+    }
+
+    try {
+      const saved = localStorage.getItem(draftStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+          if (isGuest) {
+            setGuestSelections((prev) => (Object.keys(prev).length === 0 ? parsed : prev));
+          } else {
+            setSelections((prev) => (Object.keys(prev).length === 0 ? parsed : prev));
+          }
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    hasRestoredDraftRef.current = true;
+  }, [draftStorageKey, effectiveInitialDaySelections, effectiveInitialSelections, isGuest]);
+
+  useEffect(() => {
+    if (!hasRestoredDraftRef.current || isConfirmed) return;
+    try {
+      if (isGuest) {
+        if (Object.keys(guestSelections).length > 0) {
+          localStorage.setItem(draftStorageKey, JSON.stringify(guestSelections));
+        } else {
+          localStorage.removeItem(draftStorageKey);
+        }
+      } else {
+        if (Object.keys(selections).length > 0) {
+          localStorage.setItem(draftStorageKey, JSON.stringify(selections));
+        } else {
+          localStorage.removeItem(draftStorageKey);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [draftStorageKey, guestSelections, isConfirmed, isGuest, selections]);
 
   const userProfileQuery = useUserProfileQuery();
   const userLeavesQuery = useUserLeavesQuery(targetUserId);
@@ -308,16 +402,87 @@ export default function SelectMealPage() {
 
   const initializedUserIdRef = useRef<number | undefined>(undefined);
   const hasInitializedDayIndexRef = useRef(false);
+  const lastAppliedStartingIndexRef = useRef<number | undefined>(undefined);
 
-  // Set initial day index to the first upcoming/editable day when days load
+  // Set initial day index using startingIndex (1 = Monday ... 5 = Friday), today's active menu day, or first upcoming day
   useEffect(() => {
-    if (!menuDays.length || hasInitializedDayIndexRef.current) return;
-    const firstUpcomingIndex = menuDays.findIndex((d) => !pastDayIdSet.has(d.id));
-    if (firstUpcomingIndex > 0) {
-      setCurrentDayIndex(firstUpcomingIndex);
+    if (!menuDays.length) return;
+    if (
+      hasInitializedDayIndexRef.current &&
+      lastAppliedStartingIndexRef.current === effectiveStartingIndex
+    ) {
+      return;
+    }
+    lastAppliedStartingIndexRef.current = effectiveStartingIndex;
+
+    if (
+      effectiveStartingIndex !== undefined &&
+      Number.isInteger(effectiveStartingIndex) &&
+      effectiveStartingIndex >= 1
+    ) {
+      setCurrentDayIndex(resolveMenuDayArrayIndex(effectiveStartingIndex, menuDays));
+      hasInitializedDayIndexRef.current = true;
+      return;
+    }
+
+    const todayIdx = getActiveMenuDayIndex(week, year, menuDays);
+    if (todayIdx >= 0) {
+      setCurrentDayIndex(todayIdx);
+    } else {
+      const firstUpcomingIndex = menuDays.findIndex((d) => !pastDayIdSet.has(d.id));
+      if (firstUpcomingIndex > 0) {
+        setCurrentDayIndex(firstUpcomingIndex);
+      }
     }
     hasInitializedDayIndexRef.current = true;
-  }, [menuDays, pastDayIdSet]);
+  }, [effectiveStartingIndex, menuDays, pastDayIdSet, week, year]);
+
+  // Apply initialDaySelections or initialSelections when menuDays and menuDayMeals load
+  useEffect(() => {
+    if (!menuDays.length) return;
+    const hasDirectInitial =
+      effectiveInitialSelections && Object.keys(effectiveInitialSelections).length > 0;
+    const hasDayInitial =
+      effectiveInitialDaySelections && Object.keys(effectiveInitialDaySelections).length > 0;
+    if (!hasDirectInitial && !hasDayInitial) return;
+
+    setSelections((prev) => {
+      const next: Record<number, DaySelectionValue> = { ...prev };
+      if (hasDirectInitial && effectiveInitialSelections) {
+        for (const [dayIdStr, val] of Object.entries(effectiveInitialSelections)) {
+          next[Number(dayIdStr)] = val;
+        }
+      }
+      if (hasDayInitial && effectiveInitialDaySelections) {
+        for (const day of menuDays) {
+          if (next[day.id] !== undefined) continue;
+          const dayUpper = day.day?.toUpperCase();
+          if (!dayUpper) continue;
+          const meta = effectiveInitialDaySelections[dayUpper];
+          if (!meta) continue;
+          if (meta.selectionType === 'HOLIDAY') {
+            next[day.id] = 'HOLIDAY';
+          } else if (meta.selectionType === 'UNAVAILABLE') {
+            next[day.id] = 'UNAVAILABLE';
+          } else if (meta.dayMealId) {
+            next[day.id] = meta.dayMealId;
+          } else if (menuDayMeals.length > 0) {
+            const matchedMeal = menuDayMeals.find(
+              (dm) =>
+                dm.menuDayId === day.id &&
+                dm.isActive &&
+                (dm.meal?.id === meta.mealID ||
+                  dm.meal?.name?.toLowerCase() === meta.mealName.toLowerCase()),
+            );
+            if (matchedMeal) {
+              next[day.id] = matchedMeal.id;
+            }
+          }
+        }
+      }
+      return next;
+    });
+  }, [effectiveInitialDaySelections, effectiveInitialSelections, menuDayMeals, menuDays]);
 
   const confirmModalSelections = useMemo<WeeklySelectionItemDisplay[]>(() => {
     return menuDays.map((day) => {
@@ -504,6 +669,15 @@ export default function SelectMealPage() {
     if (initializedUserIdRef.current === targetUserId) return;
     if (weeklySelectionsQuery.isLoading || weeklySelectionsQuery.isFetching) return;
 
+    const hasPassedInitial = Boolean(
+      (effectiveInitialSelections && Object.keys(effectiveInitialSelections).length > 0) ||
+        (effectiveInitialDaySelections && Object.keys(effectiveInitialDaySelections).length > 0),
+    );
+    if (hasPassedInitial) {
+      initializedUserIdRef.current = targetUserId;
+      return;
+    }
+
     const userMealSelections = weeklySelectionsQuery.data?.mealSelections;
     if (!userMealSelections || Object.keys(userMealSelections).length === 0) {
       initializedUserIdRef.current = targetUserId;
@@ -576,6 +750,8 @@ export default function SelectMealPage() {
     holidayDayNames,
     pastDayIdSet,
     getInitialDefaultSelections,
+    effectiveInitialSelections,
+    effectiveInitialDaySelections,
   ]);
 
   const handleSelectionChange = useCallback((menuDayId: number, value: DaySelectionValue | undefined) => {
@@ -645,6 +821,11 @@ export default function SelectMealPage() {
   }, [isGuest]);
 
   const handleClearAllSelections = useCallback(() => {
+    try {
+      localStorage.removeItem(draftStorageKey);
+    } catch {
+      // Ignore
+    }
     if (isGuest) {
       const defaultGuest: Record<number, GuestDaySelection> = {};
       for (const day of menuDays) {
@@ -659,7 +840,7 @@ export default function SelectMealPage() {
     } else {
       setSelections(getInitialDefaultSelections());
     }
-  }, [isGuest, menuDays, holidayDayNames, pastDayIdSet, getInitialDefaultSelections]);
+  }, [isGuest, menuDays, holidayDayNames, pastDayIdSet, getInitialDefaultSelections, draftStorageKey]);
 
   const isGuestDayComplete = useCallback((dayId: number) => {
     const daySel = guestSelections[dayId];
@@ -971,6 +1152,11 @@ export default function SelectMealPage() {
         }
       }
 
+      try {
+        localStorage.removeItem(draftStorageKey);
+      } catch {
+        // Ignore storage errors
+      }
       setIsConfirmed(true);
       setIsConfirmModalOpen(false);
       presetDraftDispatch({ type: 'RESET', payload: { defaultName: defaultPresetName } });
@@ -1244,6 +1430,7 @@ export default function SelectMealPage() {
           onSelectionChange={handleSelectionChange}
           onClearDaySelection={handleClearDaySelection}
           onClearAllSelections={handleClearAllSelections}
+          startingIndex={effectiveStartingIndex}
           currentDayIndex={currentDayIndex}
           onDayIndexChange={setCurrentDayIndex}
           weeklyHolidays={weeklyHolidays}
@@ -1481,4 +1668,3 @@ export default function SelectMealPage() {
     </div>
   );
 }
-

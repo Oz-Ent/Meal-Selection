@@ -1,7 +1,7 @@
 export const radioColors = {
   primary: 'bg-primary border-primary',
   warning: 'bg-rose-500 border-rose-500',
-  neutral: 'bg-surface-elevated border-border-subtle',
+  neutral: 'bg-slate-700 border-slate-700 dark:bg-slate-500 dark:border-slate-500',
   amber: 'bg-amber-500 border-amber-500',
 } as const;
 

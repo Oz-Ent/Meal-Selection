@@ -186,6 +186,7 @@ jest.mock('./SuccessModal', () => ({
 
 describe('SelectMealPage', () => {
   beforeEach(() => {
+    localStorage.clear();
     jest.clearAllMocks();
     mockSubmitSelections.mockReset();
     mockAdminOverrideSelections.mockReset();
@@ -621,7 +622,7 @@ describe('SelectMealPage', () => {
     );
   });
 
-  it('cancels modal when Cancel button is clicked in Confirm Meal modal', () => {
+  it('cancels modal when Cancel button is clicked in Confirm Meal modal', async () => {
     mockWeeklySelectionsData = {
       createdById: 132,
       createdBy: 'Bismark Owiredu Owusu',
@@ -692,8 +693,10 @@ describe('SelectMealPage', () => {
     const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
     fireEvent.click(cancelBtn);
 
-    // Confirm Meal modal should be closed
-    expect(screen.queryByText('Confirm Meals')).not.toBeInTheDocument();
+    // Confirm Meal modal should be closed after exit transition
+    await waitFor(() => {
+      expect(screen.queryByText('Confirm Meals')).not.toBeInTheDocument();
+    });
     expect(mockSubmitSelections).not.toHaveBeenCalled();
   });
 
@@ -865,7 +868,9 @@ describe('SelectMealPage', () => {
     const continueBtn = screen.getByRole('button', { name: /Continue \(2 users\)/i });
     fireEvent.click(continueBtn);
 
-    expect(screen.getByText(/2 Users/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText(/2 Users/i)).toBeInTheDocument();
+    });
   });
 
   it('displays closed notice banner and disables Save button when schedule is CLOSED', () => {
@@ -1197,5 +1202,41 @@ describe('SelectMealPage', () => {
     // Save action button should be disabled
     const saveBtn = screen.getByRole('button', { name: /Save/i });
     expect(saveBtn).toBeDisabled();
+  });
+
+  it('restores draft selections from localStorage and clears on successful submission', async () => {
+    localStorage.setItem(
+      'draft_meal_selections_132_35_2026',
+      JSON.stringify({ 1: 11, 2: 12, 3: 13, 4: 14, 5: 15 }),
+    );
+
+    render(
+      <MemoryRouter>
+        <SelectMealPage />
+      </MemoryRouter>,
+    );
+
+    // With 5/5 selections restored from draft, Save button should be enabled
+    const saveBtn = screen.getByRole('button', { name: /Save \(5\/5\)/i });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.click(saveBtn);
+
+    const confirmBtn = screen.getByRole('button', { name: 'Confirm' });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(mockSubmitSelections).toHaveBeenCalled();
+      expect(localStorage.getItem('draft_meal_selections_132_35_2026')).toBeNull();
+    });
+  });
+
+  it('opens directly to the day passed via routeState.startingIndex (e.g. Thursday=4) even if default startingIndex prop differs', () => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/select-meal', state: { startingIndex: 4 } }]}>
+        <SelectMealPage startingIndex={2} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Thursday')).toBeInTheDocument();
   });
 });

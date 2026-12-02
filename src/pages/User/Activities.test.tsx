@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { UserActivities } from './Activities';
 
@@ -75,6 +75,8 @@ const mockUsersData: { id: number; name: string; email: string }[] = [
   { id: 1, name: 'Alice Smith', email: 'alice@example.com' },
   { id: 2, name: 'Bob Jones', email: 'bob@example.com' },
 ];
+const mockAutoSelectMutateAsync = jest.fn();
+const mockCreateMealSelectionsMutateAsync = jest.fn();
 
 jest.mock('../../api/useApiQueries', () => ({
   useWeeklySelectionsQuery: () => ({
@@ -86,6 +88,49 @@ jest.mock('../../api/useApiQueries', () => ({
     data: mockUsersData,
     isLoading: false,
     isError: false,
+  }),
+  useWeekScheduleQuery: () => ({
+    data: { id: 7, menu: { id: 42, title: 'Standard Menu' }, status: 'ACTIVE' },
+    isLoading: false,
+  }),
+  useMenuDaysQuery: () => ({
+    data: [
+      { id: 1, day: 'MONDAY' },
+      { id: 2, day: 'TUESDAY' },
+      { id: 3, day: 'WEDNESDAY' },
+      { id: 4, day: 'THURSDAY' },
+      { id: 5, day: 'FRIDAY' },
+    ],
+    isLoading: false,
+  }),
+  useMenuMealsQuery: () => ({
+    data: [
+      {
+        id: 101,
+        menuDayId: 1,
+        isActive: true,
+        meal: { id: 1, name: 'Jollof Rice', imagePath: null, calories: 600 },
+      },
+      {
+        id: 102,
+        menuDayId: 2,
+        isActive: true,
+        meal: { id: 2, name: 'Waakye', imagePath: null, calories: 650 },
+      },
+    ],
+    isLoading: false,
+  }),
+  useWeeklyHolidaysQuery: () => ({
+    data: [],
+    isLoading: false,
+  }),
+  useAutoSelectMutation: () => ({
+    mutateAsync: mockAutoSelectMutateAsync,
+    isPending: false,
+  }),
+  useCreateMealSelectionsMutation: () => ({
+    mutateAsync: mockCreateMealSelectionsMutateAsync,
+    isPending: false,
   }),
 }));
 
@@ -100,6 +145,13 @@ describe('UserActivities Banner and Page Component', () => {
     jest.clearAllMocks();
     mockWeeklySelectionsData = null;
     mockWeeklySelectionsLoading = false;
+    mockAutoSelectMutateAsync.mockResolvedValue({
+      mealSelections: {
+        MONDAY: { dayMealId: 101, mealID: 1, mealName: 'Jollof Rice', selectionType: 'MEAL' },
+        TUESDAY: { dayMealId: 102, mealID: 2, mealName: 'Waakye', selectionType: 'MEAL' },
+      },
+    });
+    mockCreateMealSelectionsMutateAsync.mockResolvedValue({ count: 5 });
   });
 
   it('renders carousel loading progress indicator when selections are loading', () => {
@@ -212,7 +264,7 @@ describe('UserActivities Banner and Page Component', () => {
     expect(screen.getByText('Holiday')).toBeInTheDocument();
   });
 
-  it('opens meal selection choice modal when clicking the banner in empty state', () => {
+  it('opens meal selection choice modal with gradient Auto Select button on the same line as Select meals', () => {
     mockWeeklySelectionsData = null;
 
     render(
@@ -225,10 +277,51 @@ describe('UserActivities Banner and Page Component', () => {
     expect(banner).toBeInTheDocument();
     fireEvent.click(banner!);
 
-    // Modal options should appear
+    // Modal options and Auto Select gradient button should appear
     expect(screen.getByText('Select meals')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Auto Select/i })).toBeInTheDocument();
     expect(screen.getByText('For yourself')).toBeInTheDocument();
     expect(screen.getByText('For another user')).toBeInTheDocument();
+  });
+
+  it('runs autoSelect with menuId, opens Confirm Meals modal with Edit Meals button, and passes selections to /select-meal on Edit', async () => {
+    mockWeeklySelectionsData = null;
+
+    render(
+      <MemoryRouter>
+        <UserActivities />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByText('Time To Plan Your Week!!').closest('div')!);
+
+    const autoSelectBtn = screen.getByRole('button', { name: /Auto Select/i });
+    fireEvent.click(autoSelectBtn);
+
+    await waitFor(() => {
+      expect(mockAutoSelectMutateAsync).toHaveBeenCalledWith(42);
+    });
+
+    // Confirm modal should open with chosen meals and Edit Meals button
+    expect(await screen.findByText('Confirm Meals')).toBeInTheDocument();
+    expect(screen.getByText('Jollof Rice')).toBeInTheDocument();
+    expect(screen.getByText('Waakye')).toBeInTheDocument();
+
+    const editBtn = screen.getByRole('button', { name: /edit selections/i });
+    expect(editBtn).toBeInTheDocument();
+    fireEvent.click(editBtn);
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      '/select-meal',
+      expect.objectContaining({
+        state: expect.objectContaining({
+          initialSelections: expect.objectContaining({
+            1: 101,
+            2: 102,
+          }),
+        }),
+      }),
+    );
   });
 
   it('navigates to /select-meal when "For yourself" is clicked', () => {
@@ -331,5 +424,26 @@ describe('UserActivities Banner and Page Component', () => {
     expect(screen.getByText('Friday')).toBeInTheDocument();
 
     jest.useRealTimers();
+  });
+
+  it('navigates to /select-meal with 1-based startingIndex (Thursday = 4) when Thursday carousel card is tapped', () => {
+    mockWeeklySelectionsData = {
+      mealSelections: {
+        MONDAY: { id: 101, mealName: 'Monday Jollof', selectionType: 'MEAL' },
+        THURSDAY: { id: 104, mealName: 'Thursday Banku', selectionType: 'MEAL' },
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <UserActivities />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByText('Thursday Banku').closest('article')!);
+
+    expect(mockNavigate).toHaveBeenCalledWith('/select-meal', {
+      state: { startingIndex: 4 },
+    });
   });
 });

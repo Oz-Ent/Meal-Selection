@@ -1,23 +1,14 @@
 import { useState, useMemo } from 'react';
-import {
-  Ban,
-  Bookmark,
-  ChevronLeft,
-  ChevronRight,
-  CircleX,
-  Palmtree,
-  Shuffle,
-  Sparkles,
-} from 'lucide-react';
-import Modal from '../Modal/Modal';
-import SpinWheel from '../SpinWheel/SpinWheel';
 import type { MenuDay, MenuDayMeal } from '../../api/Services/MenuServices';
 import type { HolidayItem } from '../../api/Services/HolidayServices';
+import { getDefaultStartingDay, resolveMenuDayArrayIndex } from '../../utils/dateHelpers';
 import MealButton from '../MealButton/MealButton';
 import MealDetailsModal from './MealDetailsModal';
 import Badge from '../Badge/Badge';
-import InfoBanner from '../Banner/InfoBanner';
-import Checkbox from '../Checkbox/Checkbox';
+import DayBanner from './DayBanner';
+import OtherOptions from './OtherOptions';
+import FloatingBottomBar from './FloatingBottomBar';
+import RandomMealDrawer from './RandomMealDrawer';
 
 export type DaySelectionValue = number | 'UNAVAILABLE' | 'HOLIDAY';
 
@@ -33,8 +24,11 @@ export interface MealSelectionViewProps {
   onSelectionChange: (menuDayId: number, value: DaySelectionValue | undefined) => void;
   onClearDaySelection?: (menuDayId: number) => void;
   onClearAllSelections?: () => void;
-  currentDayIndex: number;
-  onDayIndexChange: (index: number) => void;
+  /** 1-based weekday index (1 = Monday ... 5 = Friday) to open to; defaults to today's weekday. */
+  startingIndex?: number;
+  initialDayIndex?: number;
+  currentDayIndex?: number;
+  onDayIndexChange?: (index: number) => void;
   weeklyHolidays?: HolidayItem[];
   showPresetButton?: boolean;
   showOtherOptions?: boolean;
@@ -44,7 +38,7 @@ export interface MealSelectionViewProps {
   isGuestMode?: boolean;
   guestSelections?: Record<number, GuestDaySelection>;
   onGuestMealQuantityChange?: (menuDayId: number, dayMealId: number, quantity: number) => void;
-  onGuestNonMealChange?: (menuDayId: number, nonMeal: 'UNAVAILABLE' | 'HOLIDAY' | undefined) => void;
+  onGuestNonMealChange?: (menuDayId: number, nonMeal: 'UNAVAILABLE' | undefined) => void;
   pastDayIds?: number[];
   leaveDayIds?: number[];
   isScheduleClosed?: boolean;
@@ -60,7 +54,9 @@ export function MealSelectionView({
   onSelectionChange,
   onClearDaySelection,
   onClearAllSelections,
-  currentDayIndex,
+  startingIndex,
+  initialDayIndex,
+  currentDayIndex: controlledDayIndex,
   onDayIndexChange,
   weeklyHolidays = [],
   showPresetButton = false,
@@ -79,24 +75,53 @@ export function MealSelectionView({
   closedMessage,
   dimDisabledMeals = true,
 }: MealSelectionViewProps) {
+  // Navigation State (1-based startingIndex: 1 = Monday ... 5 = Friday, defaulting to today's weekday)
+  const effectiveStartingIndex = startingIndex ?? getDefaultStartingDay();
+  const resolvedInitialArrayIndex = useMemo(
+    () =>
+      startingIndex === undefined && initialDayIndex !== undefined
+        ? initialDayIndex
+        : resolveMenuDayArrayIndex(effectiveStartingIndex, menuDays),
+    [effectiveStartingIndex, initialDayIndex, menuDays, startingIndex],
+  );
+
+  const [internalDayIndex, setInternalDayIndex] = useState(resolvedInitialArrayIndex);
+  const [prevStartingIndex, setPrevStartingIndex] = useState(startingIndex);
+  const [prevMenuDaysLength, setPrevMenuDaysLength] = useState(menuDays.length);
+
+  if (
+    startingIndex !== prevStartingIndex ||
+    (prevMenuDaysLength === 0 && menuDays.length > 0)
+  ) {
+    setPrevStartingIndex(startingIndex);
+    setPrevMenuDaysLength(menuDays.length);
+    setInternalDayIndex(resolvedInitialArrayIndex);
+  }
+
+  const currentDayIndex = controlledDayIndex ?? internalDayIndex;
+
+  const handleDayIndexChange = (index: number) => {
+    if (controlledDayIndex === undefined) {
+      setInternalDayIndex(index);
+    }
+    onDayIndexChange?.(index);
+  };
+
+  // Drawer & Modal States
   const [randomDrawerOpen, setRandomDrawerOpen] = useState(false);
-  const [randomMenuDayId, setRandomMenuDayId] = useState<number | null>(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedFoodCode, setSelectedFoodCode] = useState<string | null>(null);
 
-  const handleLongPress = (foodCode: string) => {
-    setSelectedFoodCode(foodCode);
-    setDetailsModalOpen(true);
-  };
-
+  // Active Day Derivations
   const currentDay = menuDays[currentDayIndex];
-  const currentDayMeals = currentDay
-    ? menuDayMeals.filter((item) => item.menuDayId === currentDay.id && item.isActive)
-    : [];
-  const selectedChoice = currentDay ? selections[currentDay.id] : undefined;
-  const isFinalDay = currentDayIndex === menuDays.length - 1;
+  const currentDayMeals = useMemo(
+    () => (currentDay ? menuDayMeals.filter((item) => item.menuDayId === currentDay.id && item.isActive) : []),
+    [currentDay, menuDayMeals],
+  );
 
+  const selectedChoice = currentDay ? selections[currentDay.id] : undefined;
   const currentDayGuest = currentDay ? guestSelections[currentDay.id] : undefined;
+
   const isUnavailableSelected = isGuestMode
     ? currentDayGuest?.nonMeal === 'UNAVAILABLE'
     : selectedChoice === 'UNAVAILABLE';
@@ -108,7 +133,6 @@ export function MealSelectionView({
     ? currentDay.day.charAt(0).toUpperCase() + currentDay.day.slice(1).toLowerCase()
     : 'Monday';
 
-  // Check if current day has a holiday from the weekly holidays list
   const activeHoliday = useMemo(() => {
     if (!currentDay || !weeklyHolidays.length) return null;
     return (
@@ -118,10 +142,10 @@ export function MealSelectionView({
     );
   }, [currentDay, weeklyHolidays]);
 
-  const isHolidayDay = Boolean(activeHoliday);
+  const isHolidayDay = Boolean(activeHoliday) || isHolidaySelected;
   const isPastDay = Boolean(currentDay && pastDayIds.includes(currentDay.id));
   const isLeaveDay = Boolean(currentDay && leaveDayIds.includes(currentDay.id));
-  const isTodayClosed = Boolean(currentDay && isPastDay && currentDay.id === todayDayId);
+  const isTodayClosed = Boolean(isPastDay && currentDay?.id === todayDayId);
   const isDayDisabled = mode === 'view' || isHolidayDay || isPastDay || isLeaveDay || isScheduleClosed;
   const shouldDim = dimDisabledMeals && isDayDisabled;
 
@@ -130,28 +154,12 @@ export function MealSelectionView({
     return Object.values(currentDayGuest.mealQuantities).reduce((sum, q) => sum + (q || 0), 0);
   }, [isGuestMode, currentDayGuest]);
 
-  const handleClearAll = () => {
-    if (isScheduleClosed) return;
-    if (onClearAllSelections) {
-      onClearAllSelections();
-    } else {
-      for (const day of menuDays) {
-        if (pastDayIds.includes(day.id) || leaveDayIds.includes(day.id)) continue;
-        if (onClearDaySelection) {
-          onClearDaySelection(day.id);
-        } else {
-          onSelectionChange(day.id, undefined);
-        }
-      }
-    }
-    onToast?.('success', 'All choices have been cleared.');
-  };
-
   const toggleUnavailable = () => {
     if (mode !== 'select' || isDayDisabled || !currentDay) return;
+
     if (isGuestMode) {
       onGuestNonMealChange?.(currentDay.id, isUnavailableSelected ? undefined : 'UNAVAILABLE');
-    } else if (selectedChoice === 'UNAVAILABLE') {
+    } else if (isUnavailableSelected) {
       if (onClearDaySelection) {
         onClearDaySelection(currentDay.id);
       } else {
@@ -162,91 +170,39 @@ export function MealSelectionView({
     }
   };
 
-  const toggleHoliday = () => {
-    if (mode !== 'select' || isDayDisabled || !currentDay) return;
-    if (isGuestMode) {
-      onGuestNonMealChange?.(currentDay.id, isHolidaySelected ? undefined : 'HOLIDAY');
-    } else if (selectedChoice === 'HOLIDAY') {
-      if (onClearDaySelection) {
-        onClearDaySelection(currentDay.id);
-      } else {
-        onSelectionChange(currentDay.id, undefined);
-      }
+  const handleClearAll = () => {
+    if (isScheduleClosed) return;
+    if (onClearAllSelections) {
+      onClearAllSelections();
     } else {
-      onSelectionChange(currentDay.id, 'HOLIDAY');
+      for (const day of menuDays) {
+        const isHoliday =
+          weeklyHolidays.some((h) => h.dayName?.toUpperCase() === day.day?.toUpperCase()) ||
+          selections[day.id] === 'HOLIDAY' ||
+          guestSelections[day.id]?.nonMeal === 'HOLIDAY';
+        if (pastDayIds.includes(day.id) || leaveDayIds.includes(day.id) || isHoliday) continue;
+        if (onClearDaySelection) {
+          onClearDaySelection(day.id);
+        } else {
+          onSelectionChange(day.id, undefined);
+        }
+      }
     }
+    onToast?.('success', 'All choices have been cleared.');
   };
 
   return (
     <>
-      {/* Meal Items Card Container */}
       <main className="flex-1 px-4 pt-4 overflow-y-auto font-sans">
-        {/* Closed Schedule Notice Banner */}
-        {isScheduleClosed && closedMessage && (
-          <InfoBanner
-            className="mb-3"
-            variant="danger"
-            icon={<Ban size={20} />}
-            title="Meal Selection Closed"
-            description={closedMessage}
-          />
-        )}
-
-        {/* Active Holiday Information Banner */}
-        {activeHoliday && (
-          <InfoBanner
-            className="mb-3"
-            variant="warning"
-            icon={<Sparkles size={20} />}
-            title={
-              <span className="flex items-center gap-2 flex-wrap">
-                {activeHoliday.title}
-                <Badge
-                  variant="warning"
-                  size="xs"
-                  label={activeHoliday.source === 'COMPANY' ? 'Company Holiday' : 'Public Holiday'}
-                />
-              </span>
-            }
-            description="This day is recognized as a holiday. Menu selection is closed and automatically set to Holiday."
-          />
-        )}
-
-        {/* On Leave Information Banner */}
-        {isLeaveDay && !isHolidayDay && !isScheduleClosed && (
-          <InfoBanner
-            className="mb-3"
-            variant="warning"
-            icon={<Ban size={18} />}
-            title={
-              <span className="flex items-center gap-2">
-                On Approved Leave
-                <Badge variant="warning" size="xs" label="Unavailable" />
-              </span>
-            }
-            description="This day is within an approved leave period. Automatically set to Unavailable."
-          />
-        )}
-
-        {/* Past Day / Closed Today Information Banner */}
-        {isPastDay && !isHolidayDay && !isLeaveDay && !isScheduleClosed && (
-          <InfoBanner
-            className="mb-3"
-            variant="info"
-            icon={<Ban size={18} />}
-            title={
-              <span className="flex items-center gap-2">
-                {isTodayClosed ? 'Closed for Today' : 'Past Day'}
-                <Badge variant="neutral" size="xs" label="Locked" />
-              </span>
-            }
-            description={
-              isTodayClosed
-                ? 'Meal selection for today closed at 10:00 AM. Selections cannot be modified.'
-                : 'This day has passed. Selections for this day cannot be modified.'
-            }
-          />
-        )}
+        {/* Contextual Status Banner */}
+        <DayBanner
+          isScheduleClosed={isScheduleClosed}
+          closedMessage={closedMessage}
+          activeHoliday={activeHoliday}
+          isLeaveDay={isLeaveDay}
+          isPastDay={isPastDay}
+          isTodayClosed={isTodayClosed}
+        />
 
         {/* Guest Mode Summary Header */}
         {isGuestMode && currentDay && (
@@ -264,37 +220,37 @@ export function MealSelectionView({
           </div>
         )}
 
+        {/* Dish List & Options Container */}
         <div
           role={isGuestMode ? undefined : 'radiogroup'}
           aria-label={`${currentDayName} meal choices`}
           className="bg-surface rounded-3xl border border-border p-2 shadow-2xs space-y-1"
         >
-          {/* Regular Menu Dishes */}
           {currentDayMeals.map((meal) => {
             const isSelected = isGuestMode
               ? (currentDayGuest?.mealQuantities?.[meal.id] ?? 0) > 0
               : selectedChoice === meal.id;
-            const quantity = isGuestMode
-              ? (currentDayGuest?.mealQuantities?.[meal.id] ?? 0)
-              : 0;
-            const isDisabled = isDayDisabled;
+            const quantity = isGuestMode ? (currentDayGuest?.mealQuantities?.[meal.id] ?? 0) : 0;
 
             return (
               <MealButton
                 key={meal.id}
                 meal={meal}
                 isSelected={isSelected}
-                isDisabled={isDisabled}
+                isDisabled={isDayDisabled}
                 isDimmed={shouldDim}
                 isGuestMode={isGuestMode}
                 quantity={quantity}
                 onQuantityChange={(newQty) => {
-                  if (isDisabled || !currentDay) return;
+                  if (isDayDisabled || !currentDay) return;
                   onGuestMealQuantityChange?.(currentDay.id, meal.id, newQty);
                 }}
-                onLongPress={handleLongPress}
+                onLongPress={(foodCode) => {
+                  setSelectedFoodCode(foodCode);
+                  setDetailsModalOpen(true);
+                }}
                 onSelect={() => {
-                  if (isDisabled || !currentDay) return;
+                  if (isDayDisabled || !currentDay) return;
 
                   if (isSelected) {
                     if (isGuestMode) {
@@ -322,130 +278,21 @@ export function MealSelectionView({
             </div>
           )}
 
-          {/* Divider and Other Options (Unavailable, Holiday) */}
+          {/* Other Options (Unavailable) */}
           {showOtherOptions && (
-            <>
-              <div className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                Other options
-              </div>
-
-              {/* Option: UNAVAILABLE */}
-              <button
-                type="button"
-                role={isGuestMode ? undefined : 'radio'}
-                aria-checked={isUnavailableSelected}
-                disabled={isDayDisabled}
-                onClick={toggleUnavailable}
-                className={`flex w-full items-center justify-between p-3 rounded-2xl border-b border-border-subtle last:border-b-0 bg-surface-elevated/10 text-left transition-colors ${
-                  isDayDisabled
-                    ? shouldDim
-                      ? isUnavailableSelected
-                        ? 'bg-surface-elevated opacity-80 cursor-not-allowed'
-                        : 'opacity-40 cursor-not-allowed'
-                      : isUnavailableSelected
-                      ? 'bg-surface-elevated cursor-default'
-                      : 'cursor-default'
-                    : isUnavailableSelected
-                    ? 'bg-surface-elevated'
-                    : mode === 'select'
-                    ? 'hover:bg-surface-muted cursor-pointer'
-                    : ''
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
-                  <div className="w-11 h-11 rounded-xl bg-surface-muted flex items-center justify-center text-text-secondary shrink-0 border border-border/50">
-                    <Ban size={20} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span
-                      className={`text-sm leading-snug ${
-                        isUnavailableSelected
-                          ? 'font-semibold text-text-primary'
-                          : 'font-medium text-text-primary'
-                      }`}
-                    >
-                      Unavailable
-                    </span>
-                    <p className="text-[11px] text-text-muted mt-0.5">
-                      {isGuestMode
-                        ? 'No guests will be having lunch on this day'
-                        : 'I will not be having lunch on this day'}
-                    </p>
-                  </div>
-                </div>
-
-                <span onClick={(event) => event.stopPropagation()}>
-                  <Checkbox
-                    checked={isUnavailableSelected}
-                    onChange={toggleUnavailable}
-                    variant="radio"
-                    color="neutral"
-                    radioSize="lg"
-                    disabled={mode === 'view' || isDayDisabled}
-                  />
-                </span>
-              </button>
-
-              {/* Option: HOLIDAY */}
-              <button
-                type="button"
-                role={isGuestMode ? undefined : 'radio'}
-                aria-checked={isHolidaySelected || isHolidayDay}
-                disabled={isDayDisabled}
-                onClick={toggleHoliday}
-                className={`flex w-full items-center justify-between p-3 rounded-2xl text-left transition-colors ${
-                  isHolidaySelected || isHolidayDay
-                    ? 'bg-meal-holiday-bg border border-meal-holiday-border'
-                    : isDayDisabled
-                    ? shouldDim
-                      ? 'opacity-40 cursor-not-allowed'
-                      : 'cursor-default'
-                    : mode === 'select'
-                    ? 'hover:bg-surface-muted cursor-pointer'
-                    : ''
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
-                  <div className="w-11 h-11 rounded-xl bg-warning-light flex items-center justify-center text-warning-dark shrink-0 border border-warning/20">
-                    <Palmtree size={20} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`text-sm leading-snug ${
-                          isHolidaySelected || isHolidayDay
-                            ? 'font-semibold text-warning-dark'
-                            : 'font-medium text-text-primary'
-                        }`}
-                      >
-                        Holiday
-                      </span>
-                      {isHolidayDay && (
-                        <Badge variant="warning" size="xs" label="Auto-marked" />
-                      )}
-                    </div>
-                    <p className="text-[11px] text-text-muted mt-0.5">
-                      {isHolidayDay ? activeHoliday?.title : 'Mark this day as a holiday / day off'}
-                    </p>
-                  </div>
-                </div>
-
-                <span onClick={(event) => event.stopPropagation()}>
-                  <Checkbox
-                    checked={isHolidaySelected || isHolidayDay}
-                    onChange={toggleHoliday}
-                    variant="radio"
-                    radioSize="lg"
-                    color="amber"
-                    disabled={mode === 'view' || isDayDisabled}
-                  />
-                </span>
-              </button>
-            </>
+            <OtherOptions
+              isUnavailableSelected={isUnavailableSelected}
+              isGuestMode={isGuestMode}
+              isDisabled={isDayDisabled}
+              shouldDim={shouldDim}
+              mode={mode}
+              onToggleUnavailable={toggleUnavailable}
+            />
           )}
         </div>
       </main>
 
+      {/* Long-Press Meal Details Modal */}
       <MealDetailsModal
         isOpen={detailsModalOpen}
         foodCode={selectedFoodCode}
@@ -455,105 +302,32 @@ export function MealSelectionView({
         }}
       />
 
-      {/* Floating Bottom Control Bar */}
-      <footer className="fixed bottom-4 left-1/2 -translate-x-1/2 w-full max-w-md md:max-w-lg px-4 flex items-center gap-2 z-20">
-        {/* Pill 1: Day Navigation */}
-        <div className="flex-1 flex items-center justify-between bg-surface rounded-2xl border border-border px-3 py-2 shadow-md text-xs font-bold text-text-primary">
-          <button
-            type="button"
-            aria-label="Previous day navigation"
-            disabled={currentDayIndex === 0}
-            onClick={() => onDayIndexChange(Math.max(0, currentDayIndex - 1))}
-            className="p-1 text-text-secondary disabled:opacity-25 hover:bg-surface-muted rounded-lg transition-colors cursor-pointer"
-          >
-            <ChevronLeft size={18} />
-          </button>
+      {/* Bottom Floating Bar */}
+      <FloatingBottomBar
+        currentDayName={currentDayName}
+        isFirstDay={currentDayIndex === 0}
+        isFinalDay={currentDayIndex === menuDays.length - 1}
+        onPrevDay={() => handleDayIndexChange(Math.max(0, currentDayIndex - 1))}
+        onNextDay={() => handleDayIndexChange(Math.min(menuDays.length - 1, currentDayIndex + 1))}
+        canClear={mode === 'select' && !isScheduleClosed}
+        onClearAll={handleClearAll}
+        canShuffle={mode !== 'view' && !isHolidayDay && !isPastDay && !isScheduleClosed && currentDayMeals.length > 0}
+        onShuffleClick={() => setRandomDrawerOpen(true)}
+        showPresetButton={showPresetButton && mode === 'select' && !isScheduleClosed}
+        onPresetClick={onPresetClick}
+      />
 
-          <span className="capitalize">{currentDayName}</span>
-
-          <button
-            type="button"
-            aria-label="Next"
-            disabled={isFinalDay}
-            onClick={() => onDayIndexChange(Math.min(menuDays.length - 1, currentDayIndex + 1))}
-            className="p-1 text-text-secondary disabled:opacity-25 hover:bg-surface-muted rounded-lg transition-colors cursor-pointer"
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
-
-        {/* Pill 2: Clear Selection */}
-        {mode === 'select' && !isScheduleClosed && (
-          <button
-            type="button"
-            aria-label="Clear all selections"
-            onClick={handleClearAll}
-            className="w-11 h-11 shrink-0 flex items-center justify-center bg-surface rounded-2xl border border-border shadow-md text-text-secondary hover:text-text-primary active:scale-95 transition-transform cursor-pointer"
-          >
-            <CircleX size={18} />
-          </button>
-        )}
-
-        {/* Pill 3: Random Selection */}
-        {mode !== 'view' && !isHolidayDay && !isPastDay && !isScheduleClosed && currentDayMeals.length > 0 && (
-          <button
-            type="button"
-            aria-label="Choose a random meal"
-            onClick={() => {
-              if (currentDay) {
-                setRandomMenuDayId(currentDay.id);
-                setRandomDrawerOpen(true);
-              }
-            }}
-            className="w-11 h-11 shrink-0 flex items-center justify-center bg-surface rounded-2xl border border-border shadow-md text-text-secondary hover:text-text-primary active:scale-95 transition-transform cursor-pointer"
-          >
-            <Shuffle size={18} />
-          </button>
-        )}
-
-        {/* Pill 4: Presets / Bookmark */}
-        {showPresetButton && mode === 'select' && !isScheduleClosed && (
-          <button
-            type="button"
-            aria-label="Presets"
-            onClick={onPresetClick}
-            className="w-11 h-11 shrink-0 flex items-center justify-center bg-surface rounded-2xl border border-border shadow-md text-text-secondary hover:text-text-primary active:scale-95 transition-transform cursor-pointer"
-          >
-            <Bookmark size={18} />
-          </button>
-        )}
-      </footer>
-
-      {/* Random Selection Modal */}
-      <Modal
+      {/* Random Meal SpinWheel Drawer */}
+      <RandomMealDrawer
         isOpen={randomDrawerOpen}
         onClose={() => setRandomDrawerOpen(false)}
-        variant="bottom"
-        showCloseButton={true}
-      >
-        <div className="p-4 flex flex-col gap-4 text-text-primary h-full font-sans">
-          <h2 className="text-base font-bold text-text-primary">Random Meal</h2>
-          <div className="flex flex-1 flex-col items-center py-8">
-            <SpinWheel
-              options={menuDayMeals
-                .filter((item) => item.menuDayId === randomMenuDayId && item.isActive)
-                .map((item) => ({
-                  value: item.id,
-                  label: item.meal.name,
-                }))}
-              onSpinComplete={(selectedValue) => {
-                if (randomMenuDayId) {
-                  onSelectionChange(randomMenuDayId, Number(selectedValue));
-                }
-              }}
-            />
-          </div>
-          {menuDayMeals.filter((item) => item.menuDayId === randomMenuDayId && item.isActive)
-            .length === 0 && (
-            <div className="p-4 text-center text-text-muted">No meals available for this day.</div>
-          )}
-        </div>
-      </Modal>
+        dayMeals={currentDayMeals}
+        onSelectMeal={(dayMealId) => {
+          if (currentDay) {
+            onSelectionChange(currentDay.id, dayMealId);
+          }
+        }}
+      />
     </>
   );
 }
