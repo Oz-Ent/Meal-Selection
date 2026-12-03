@@ -1,12 +1,39 @@
-import { defineConfig } from "vite";
+import { defineConfig, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import vitePluginSvgr from "vite-plugin-svgr";
 import { VitePWA } from "vite-plugin-pwa";
 
+// The browser sees proxied calls as same-origin, so the backend's CORS check isn't needed.
+// Dropping Origin stops it rejecting tunnel hosts (e.g. ngrok) it doesn't know about.
+const dropOrigin: ProxyOptions["configure"] = (proxy) => {
+  proxy.on("proxyReq", (proxyReq) => proxyReq.removeHeader("origin"));
+};
+
 // https://vite.dev/config/
 export default defineConfig({
   envPrefix: ['VITE_', 'PUSH_CONFIG_'],
+  server: {
+    // Let ngrok tunnels reach the dev server for testing on a phone
+    allowedHosts: [".ngrok-free.app", ".ngrok-free.dev", ".ngrok.app", ".ngrok.dev", ".ngrok.io"],
+    // Mirror the vercel.json rewrites so /api/* works in local dev too
+    proxy: {
+      "/api/core": {
+        target: "https://meal-app-core.vercel.app",
+        changeOrigin: true,
+        cookieDomainRewrite: "",
+        configure: dropOrigin,
+        rewrite: (path) => path.replace(/^\/api\/core/, ""),
+      },
+      "/api/dev-core": {
+        target: "https://meal-app-core-dev.vercel.app",
+        changeOrigin: true,
+        cookieDomainRewrite: "",
+        configure: dropOrigin,
+        rewrite: (path) => path.replace(/^\/api\/dev-core/, ""),
+      },
+    },
+  },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
