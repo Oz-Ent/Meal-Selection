@@ -144,3 +144,49 @@ export const CATEGORY_PALETTES: Record<RecapCardCategory, ScenePalette> = {
 export function getCategoryPalette(category: RecapCardCategory): ScenePalette {
   return CATEGORY_PALETTES[category] ?? INTRO_PALETTE;
 }
+
+/** Rooms for the history-powered scenes */
+export const INSIGHT_PALETTES = {
+  'plate-wall': {
+    bg: '#FFF3DC',
+    ink: '#2A1606',
+    accent: '#E4572E',
+    muted: 'rgba(42, 22, 6, 0.62)',
+    weave: [BRAND.pepper, '#2A1606', BRAND.leaf, BRAND.plantain],
+  },
+  'this-or-that': {
+    bg: '#0F172A',
+    ink: '#F8FAFC',
+    accent: BRAND.plantain,
+    muted: 'rgba(248, 250, 252, 0.62)',
+    weave: [BRAND.plantain, '#38BDF8', BRAND.pepper, '#0F172A'],
+  },
+  weekdays: {
+    bg: '#004D30',
+    ink: '#F4FFF8',
+    accent: BRAND.plantain,
+    muted: 'rgba(244, 255, 248, 0.66)',
+    weave: [BRAND.plantain, BRAND.pepper, '#00331F', '#F4FFF8'],
+  },
+  calendar: {
+    bg: '#14101F',
+    ink: '#F7F3E8',
+    accent: '#34D399',
+    muted: 'rgba(247, 243, 232, 0.58)',
+    weave: ['#34D399', BRAND.plantain, '#6D28D9', '#14101F'],
+  },
+  fuel: {
+    bg: '#FF6B1A',
+    ink: '#1F0A00',
+    accent: '#FFF1C1',
+    muted: 'rgba(31, 10, 0, 0.66)',
+    weave: ['#1F0A00', BRAND.plantain, '#B91C1C', '#FFF1C1'],
+  },
+  'first-last': {
+    bg: '#0B1D3A',
+    ink: '#F0F6FF',
+    accent: '#FDBA74',
+    muted: 'rgba(240, 246, 255, 0.62)',
+    weave: ['#FDBA74', '#60A5FA', BRAND.plantain, '#0B1D3A'],
+  },
+} satisfies Record<string, ScenePalette>;

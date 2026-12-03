@@ -20,6 +20,7 @@ import {
   readTwin,
 } from './wrappedData';
 import { MealImageContext } from './mealImageContext';
+import { INSIGHT_LABELS, type HistoryInsights } from './history';
 import {
   passthroughResolver,
   preloadImages,
@@ -113,11 +114,13 @@ export interface WrappedPlayerProps {
   autoAdvance?: boolean;
   /** Finds real photos for meals; defaults to trusting each card's own imageUrl. */
   resolveMealImage?: MealImageResolver;
+  /** The viewer's day-by-day selections for the year; unlocks the extra photo scenes. */
+  history?: HistoryInsights | null;
 }
 
 /** Every meal the story will show, so we can warm the image cache up front. */
-function collectMealRefs(cards: RecapSlideCard[]): MealRef[] {
-  const refs: MealRef[] = [];
+function collectMealRefs(cards: RecapSlideCard[], history: HistoryInsights | null): MealRef[] {
+  const refs: MealRef[] = (history?.tallies ?? []).slice(0, 24).map((t) => t.meal);
   for (const card of cards) {
     if (card.category === 'TOP_MEAL') refs.push(...readTopMeals(card));
     if (card.category === 'OFFICE_CROWN') {
@@ -146,9 +149,13 @@ export function WrappedPlayer({
   onClose,
   autoAdvance = true,
   resolveMealImage = passthroughResolver,
+  history = null,
 }: WrappedPlayerProps) {
-  const scenes = useMemo(() => buildSceneList(cards), [cards]);
-  const summary = useMemo(() => buildSummary(cards, year, userName), [cards, year, userName]);
+  const summary = useMemo(
+    () => buildSummary(cards, year, userName, history),
+    [cards, year, userName, history],
+  );
+  const scenes = useMemo(() => buildSceneList(cards, summary.insights), [cards, summary.insights]);
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -182,11 +189,11 @@ export function WrappedPlayer({
 
   // Warm the cache so plates land fully loaded when their scene arrives
   useEffect(() => {
-    const first = collectMealRefs(cards)
+    const first = collectMealRefs(cards, history)
       .map((ref) => resolveMealImage(ref)[0])
       .filter((url): url is string => Boolean(url));
     preloadImages(Array.from(new Set(first)));
-  }, [cards, resolveMealImage]);
+  }, [cards, history, resolveMealImage]);
 
   // Lock page scroll while the story is open
   useEffect(() => {
@@ -245,7 +252,13 @@ export function WrappedPlayer({
   };
 
   const labels = scenes.map((s) =>
-    s.kind === 'intro' ? 'Intro' : s.kind === 'finale' ? 'Your poster' : s.slide.title,
+    s.kind === 'intro'
+      ? 'Intro'
+      : s.kind === 'finale'
+        ? 'Your poster'
+        : s.kind === 'insight'
+          ? INSIGHT_LABELS[s.insight]
+          : s.slide.title,
   );
 
   return (
@@ -284,7 +297,13 @@ export function WrappedPlayer({
           <div
             className="absolute inset-0"
             data-testid="wrapped-stage"
-            data-scene={scene.kind === 'card' ? scene.slide.category : scene.kind}
+            data-scene={
+              scene.kind === 'card'
+                ? scene.slide.category
+                : scene.kind === 'insight'
+                  ? scene.insight
+                  : scene.kind
+            }
             onPointerDown={onPointerDown}
             onPointerUp={endHold}
             onPointerCancel={endHold}

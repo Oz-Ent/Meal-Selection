@@ -38,6 +38,7 @@ import {
   type MealSelectionFilter,
   type ReplaceWeeklyMealsBatchRequest,
   type ReplaceWeeklyMealRequest,
+  type UserWeeklyHistoryItem,
   type WeeklyHistoryFilterParams,
 } from './Services/MealSelectionServices';
 import {
@@ -237,6 +238,29 @@ export const useUserWeeklyHistoryQuery = (
     queryKey: queryKeys.userWeeklyHistory(userId, params),
     queryFn: () => mealSelectionService.getUserWeeklyHistory(userId, params),
     enabled: options?.enabled ?? true,
+  });
+
+/** Every week of the signed-in user's selections for one year (follows pagination). Feeds Wrapped. */
+export const useYearMealHistoryQuery = (year: number, options?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: queryKeys.userWeeklyHistory(undefined, { year, scope: 'full-year' }),
+    queryFn: async () => {
+      const weeks: UserWeeklyHistoryItem[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const response = await mealSelectionService.getUserWeeklyHistory(undefined, {
+          year,
+          page,
+          limit: 60,
+          order: 'asc',
+        });
+        weeks.push(...(response?.data ?? []));
+        if (!response?.pagination?.hasNextPage) break;
+      }
+      return weeks;
+    },
+    enabled: options?.enabled ?? true,
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
   });
 
 export const useCreateMealMutation = () => {
