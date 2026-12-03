@@ -1,7 +1,7 @@
 import type { TasteProfileRecapResponse } from '../../../api/Services/TasteProfileServices';
 
 /** Real photos from the meal library, so the demo looks exactly like production. */
-const DEMO_IMAGES =
+export const DEMO_IMAGES =
   'https://rqjzrmhpyhuzbgcxeuhc.supabase.co/storage/v1/object/public/MealAppImages/meals/';
 
 /**

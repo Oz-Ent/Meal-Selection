@@ -6,7 +6,7 @@ import { buzz } from '../hooks';
 import { sharePoster } from '../sharePoster';
 import { formatCount, ordinal, type WrappedSummary } from '../wrappedData';
 import { MealPhoto } from '../MealPhoto';
-import { useMealImages } from '../mealImageContext';
+import { useMealImageResolver, useMealImages } from '../mealImageContext';
 
 /** On-screen version of the share poster so people see exactly what they'll post. */
 export function PosterPreview({ summary }: { summary: WrappedSummary }) {
@@ -69,9 +69,14 @@ export function PosterPreview({ summary }: { summary: WrappedSummary }) {
         )}
         <div className="mt-2 space-y-0.5">
           {summary.topMeals.slice(1, 4).map((meal, i) => (
-            <p key={meal.id} className="flex justify-between gap-2 text-[9px] font-bold">
-              <span className="truncate">
-                <span style={{ color: BRAND.plantain }}>{i + 2}</span> {meal.name}
+            <p
+              key={meal.id}
+              className="flex items-center justify-between gap-2 text-[9px] font-bold"
+            >
+              <span className="flex min-w-0 items-center gap-1">
+                <span style={{ color: BRAND.plantain }}>{i + 2}</span>
+                <MealPhoto meal={meal} size={16} shadow={false} />
+                <span className="truncate">{meal.name}</span>
               </span>
               <span className="shrink-0 opacity-70">{meal.count}×</span>
             </p>
@@ -128,12 +133,14 @@ export function FinaleScene({
   const palette = FINALE_PALETTE;
   const [shareState, setShareState] = useState<ShareState>('idle');
   const heroImages = useMealImages(summary.topMeals[0] ?? null);
+  const resolve = useMealImageResolver();
 
   const share = async () => {
     if (shareState === 'working') return;
     setShareState('working');
     try {
-      const outcome = await sharePoster(summary, { heroImages });
+      const runnerImages = summary.topMeals.slice(1, 5).map((meal) => resolve(meal));
+      const outcome = await sharePoster(summary, { heroImages, runnerImages });
       setShareState(outcome === 'cancelled' ? 'idle' : outcome);
       if (outcome !== 'cancelled') buzz([20, 30, 20]);
     } catch {

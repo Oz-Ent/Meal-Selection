@@ -15,6 +15,28 @@ import { buildMealImageResolver, passthroughResolver } from './mealImages';
 import { MealImageContext } from './mealImageContext';
 import { MealPhoto } from './MealPhoto';
 import type { Meal } from '../../../api/Services/MealServices';
+import { act } from '@testing-library/react';
+import {
+  buildHistoryInsights,
+  buildThisOrThatRounds,
+  isoWeekMonday,
+  type HistoryInsights,
+} from './history';
+import { buildDemoHistory } from './demoHistory';
+
+const DEMO_HISTORY = buildHistoryInsights(buildDemoHistory(2026), 2026);
+
+/** Position of a scene in the story, so tests don't hard-code indices. */
+function sceneIndex(name: string, history: HistoryInsights | null = null): number {
+  const summary = buildSummary(DEMO_RECAP.cards, 2026, 'Kwame Mensah', history);
+  return buildSceneList(DEMO_RECAP.cards, summary.insights).findIndex(
+    (s) =>
+      (s.kind === 'card' ? s.slide.category : s.kind === 'insight' ? s.insight : s.kind) === name,
+  );
+}
+
+const goTo = (name: string, history: HistoryInsights | null = null) =>
+  fireEvent.click(screen.getByTestId(`recap-progress-segment-${sceneIndex(name, history)}`));
 
 // jsdom has no canvas; the scratch card falls back to its reveal button
 beforeAll(() => {
@@ -105,6 +127,7 @@ describe('WrappedPlayer with every card category', () => {
       'PERSONALITY',
       'PERSONALITY_MAP',
       'TOP_MEAL',
+      'this-or-that',
       'OFFICE_CROWN',
       'CONTRARIAN',
       'LOYALTY',
@@ -138,11 +161,11 @@ describe('WrappedPlayer with every card category', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('recap-progress-segment-5'));
+    goTo('OFFICE_CROWN');
     expect(screen.getByTestId('wrapped-crown-meal')).toHaveTextContent('Waakye');
     expect(screen.getByText(/You had it 31 times/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('recap-progress-segment-13'));
+    goTo('TASTE_OPPOSITE');
     const scene = screen.getByTestId('wrapped-scene-taste-opposite');
     expect(scene).toHaveTextContent('Kwame');
     expect(scene).toHaveTextContent('Kojo Asante');
@@ -158,7 +181,7 @@ describe('WrappedPlayer with every card category', () => {
         autoAdvance={false}
       />,
     );
-    fireEvent.click(screen.getByTestId('recap-progress-segment-14'));
+    goTo('finale');
     fireEvent.click(screen.getByTestId('wrapped-replay'));
     expect(screen.getByTestId('wrapped-stage')).toHaveAttribute('data-scene', 'intro');
   });
@@ -251,14 +274,120 @@ describe('MealPhoto', () => {
         ])}
       />,
     );
-    fireEvent.click(screen.getByTestId('recap-progress-segment-5'));
+    goTo('OFFICE_CROWN');
     expect(screen.getByTestId('wrapped-crown-photo')).toHaveAttribute(
       'src',
       expect.stringContaining('waakye.webp'),
     );
 
-    fireEvent.click(screen.getByTestId('recap-progress-segment-13'));
+    goTo('TASTE_OPPOSITE');
     const scene = screen.getByTestId('wrapped-scene-taste-opposite');
     expect(scene.querySelector('img[src$="apimpalava.webp"]')).not.toBeNull();
+  });
+});
+
+describe('year history', () => {
+  it('maps ISO weeks to Mondays', () => {
+    expect(isoWeekMonday(2026, 1).toISOString().slice(0, 10)).toBe('2025-12-29');
+    expect(isoWeekMonday(2026, 10).toISOString().slice(0, 10)).toBe('2026-03-02');
+  });
+
+  it('turns weekly selections into plates, favourites and streaks', () => {
+    const history = DEMO_HISTORY!;
+    expect(history.plates).toBeGreaterThan(150);
+    expect(history.tallies[0].meal.name).toBe('Jollof with Grilled Chicken');
+    expect(history.weekdays[0].top?.meal.name).toBe('Waakye');
+    expect(history.weekdays[4].top?.meal.name).toBe('Fufu with Goat Light Soup');
+    expect(history.holidays).toBeGreaterThan(3);
+    expect(history.longestStreak).toBeGreaterThanOrEqual(5);
+    expect(history.calories).toBeGreaterThan(100000);
+    expect(history.firstPlate?.date.toISOString().slice(0, 10)).toBe('2026-01-05');
+    expect(buildHistoryInsights([], 2026)).toBeNull();
+  });
+
+  it('builds This or That rounds with a clear winner each time', () => {
+    const rounds = buildThisOrThatRounds(
+      buildSummary(DEMO_RECAP.cards, 2026, 'Kwame', DEMO_HISTORY).counted,
+    );
+    expect(rounds).toHaveLength(3);
+    rounds.forEach((r) => expect(r.left.count).not.toBe(r.right.count));
+  });
+
+  it('adds the photo scenes to the story when history is available', () => {
+    const summary = buildSummary(DEMO_RECAP.cards, 2026, 'Kwame', DEMO_HISTORY);
+    expect(summary.insights).toEqual([
+      'plate-wall',
+      'this-or-that',
+      'weekdays',
+      'calendar',
+      'fuel',
+      'first-last',
+    ]);
+    const ids = buildSceneList(DEMO_RECAP.cards, summary.insights).map((s) => s.id);
+    expect(ids.indexOf('insight-plate-wall')).toBe(ids.indexOf('overview') + 1);
+    expect(ids.indexOf('insight-this-or-that')).toBe(ids.indexOf('top_meal') + 1);
+    expect(ids).toHaveLength(DEMO_RECAP.cards.length + 2 + 6);
+  });
+});
+
+describe('history scenes', () => {
+  const renderStory = () =>
+    render(
+      <WrappedPlayer
+        cards={DEMO_RECAP.cards}
+        year={2026}
+        userName="Kwame Mensah"
+        onClose={jest.fn()}
+        autoAdvance={false}
+        history={DEMO_HISTORY}
+      />,
+    );
+
+  it('lets you tap a plate on the wall for its story', () => {
+    renderStory();
+    goTo('plate-wall', DEMO_HISTORY);
+    fireEvent.click(screen.getByTestId('wrapped-wall-plate-0'));
+    const detail = screen.getByTestId('wrapped-wall-detail');
+    expect(detail).toHaveTextContent('Jollof with Grilled Chicken');
+    expect(detail).toHaveTextContent(/first on \d+ Jan/);
+  });
+
+  it('plays three rounds of This or That and shows a score', () => {
+    jest.useFakeTimers();
+    try {
+      renderStory();
+      goTo('this-or-that', DEMO_HISTORY);
+      for (let round = 0; round < 3; round += 1) {
+        fireEvent.click(screen.getByTestId('wrapped-tot-left'));
+        act(() => {
+          jest.advanceTimersByTime(1600);
+        });
+      }
+      expect(screen.getByTestId('wrapped-tot-score')).toHaveTextContent(/\d\/3/);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('switches weekday plates and scrubs the calendar', () => {
+    renderStory();
+    goTo('weekdays', DEMO_HISTORY);
+    fireEvent.click(screen.getByTestId('wrapped-weekday-4'));
+    const detail = screen.getByTestId('wrapped-weekday-detail');
+    expect(detail).toHaveTextContent('Fridays are for');
+    expect(detail).toHaveTextContent('Fufu with Goat Light Soup');
+
+    goTo('calendar', DEMO_HISTORY);
+    fireEvent.pointerDown(screen.getByTestId('wrapped-cal-2026-01-05'));
+    expect(screen.getByTestId('wrapped-cal-detail')).toHaveTextContent('5 Jan');
+  });
+
+  it('renders fuel and first/last scenes', () => {
+    renderStory();
+    goTo('fuel', DEMO_HISTORY);
+    expect(screen.getByTestId('wrapped-scene-fuel')).toHaveTextContent('Heaviest hitter');
+    goTo('first-last', DEMO_HISTORY);
+    expect(screen.getByTestId('wrapped-first-plate')).toHaveTextContent('5 Jan');
+    expect(screen.getByTestId('wrapped-scene-first-last')).toHaveTextContent('Milestone plates');
   });
 });

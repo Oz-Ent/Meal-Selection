@@ -8,6 +8,13 @@ import type {
   RecapTopMealItem,
 } from '../../../api/Services/TasteProfileServices';
 import { getPersonalityTheme, normalizePersonalityKey } from '../recapUtils';
+import {
+  availableInsights,
+  countedMealsFrom,
+  type CountedMeal,
+  type HistoryInsights,
+  type InsightKind,
+} from './history';
 
 /* ------------------------------------------------------------------
  * Scene list
@@ -16,13 +23,55 @@ import { getPersonalityTheme, normalizePersonalityKey } from '../recapUtils';
 export type WrappedScene =
   | { kind: 'intro'; id: 'intro' }
   | { kind: 'card'; id: string; slide: RecapSlideCard }
+  | { kind: 'insight'; id: string; insight: InsightKind }
   | { kind: 'finale'; id: 'finale' };
 
-export function buildSceneList(cards: RecapSlideCard[]): WrappedScene[] {
+/** Where each extra scene slots in: right after the first of these cards that exists. */
+const INSIGHT_ANCHORS: Record<InsightKind, RecapCardCategory[]> = {
+  'plate-wall': ['OVERVIEW'],
+  'this-or-that': ['TOP_MEAL', 'OVERVIEW'],
+  weekdays: ['CONTRARIAN', 'OFFICE_CROWN', 'TOP_MEAL'],
+  calendar: ['LOYALTY', 'EXPLORER', 'CONTRARIAN'],
+  fuel: ['SPICE', 'SWALLOW', 'PROTEIN_CHAMPION'],
+  'first-last': ['PROTEIN_CHAMPION', 'SPICE', 'SWALLOW', 'EXPLORER'],
+};
+
+const INSIGHT_ORDER: InsightKind[] = [
+  'plate-wall',
+  'this-or-that',
+  'weekdays',
+  'calendar',
+  'fuel',
+  'first-last',
+];
+
+export function buildSceneList(
+  cards: RecapSlideCard[],
+  insights: InsightKind[] = [],
+): WrappedScene[] {
   const ordered = [...cards].sort((a, b) => a.slideOrder - b.slideOrder);
+  const after = new Map<string, InsightKind[]>();
+  const unplaced: InsightKind[] = [];
+  for (const insight of INSIGHT_ORDER.filter((kind) => insights.includes(kind))) {
+    const anchor = INSIGHT_ANCHORS[insight]
+      .map((category) => ordered.find((card) => card.category === category))
+      .find(Boolean);
+    if (anchor) after.set(anchor.id, [...(after.get(anchor.id) ?? []), insight]);
+    else unplaced.push(insight);
+  }
+  const toScene = (insight: InsightKind): WrappedScene => ({
+    kind: 'insight',
+    id: `insight-${insight}`,
+    insight,
+  });
+
   return [
     { kind: 'intro', id: 'intro' },
-    ...ordered.map((slide) => ({ kind: 'card' as const, id: slide.id, slide })),
+    ...ordered.flatMap((slide) => [
+      { kind: 'card' as const, id: slide.id, slide },
+      ...(after.get(slide.id) ?? []).map(toScene),
+    ]),
+    ...unplaced.map(toScene),
     { kind: 'finale', id: 'finale' },
   ];
 }
@@ -87,6 +136,11 @@ export interface WrappedSummary {
   oppositeName: string | null;
   spice: string | null;
   bestRank: { label: string; rank: number; total: number } | null;
+  /** Day-by-day history, when we could load it */
+  history: HistoryInsights | null;
+  /** Meals with how often they were ordered — history when available, else the top-meals card */
+  counted: CountedMeal[];
+  insights: InsightKind[];
 }
 
 export function getFirstName(name?: string | null): string | null {
@@ -107,6 +161,7 @@ export function buildSummary(
   cards: RecapSlideCard[],
   year: number,
   userName?: string | null,
+  history: HistoryInsights | null = null,
 ): WrappedSummary {
   const overview = findCard(cards, 'OVERVIEW');
   const personality = findCard(cards, 'PERSONALITY');
@@ -140,6 +195,7 @@ export function buildSummary(
     )
     .sort((a, b) => (a.rank ?? 0) / a.totalParticipants - (b.rank ?? 0) / b.totalParticipants);
   const best = ranked[0];
+  const counted = countedMealsFrom(history, topMeals);
 
   return {
     year,
@@ -164,6 +220,9 @@ export function buildSummary(
           total: best.totalParticipants,
         }
       : null,
+    history,
+    counted,
+    insights: availableInsights(history, counted),
   };
 }
 

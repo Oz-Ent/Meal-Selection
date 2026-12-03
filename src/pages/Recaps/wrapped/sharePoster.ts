@@ -56,6 +56,8 @@ function truncate(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 export interface PosterOptions {
   /** Photo candidates for the #1 meal, best first. */
   heroImages?: string[];
+  /** Photo candidates for meals #2–#5, in order. */
+  runnerImages?: string[][];
 }
 
 function wrapLines(
@@ -289,16 +291,35 @@ export async function renderPoster(
     y += size + 40;
   }
 
-  // Runners-up
-  summary.topMeals.slice(1, 5).forEach((meal, i) => {
+  // Runners-up, each with a little plate
+  const runners = summary.topMeals.slice(1, 5);
+  const runnerPhotos = await Promise.all(
+    runners.map((_, i) => loadFirstImage(options.runnerImages?.[i] ?? [])),
+  );
+  runners.forEach((meal, i) => {
     y += 64;
     ctx.textAlign = 'left';
     ctx.fillStyle = BRAND.plantain;
     ctx.font = `900 42px ${FONT}`;
     ctx.fillText(`${i + 2}`, left, y);
+    const photo = runnerPhotos[i];
+    const thumb = 54;
+    const tx = left + 54;
+    const ty = y - 42;
+    if (photo) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(tx + thumb / 2, ty + thumb / 2, thumb / 2, 0, Math.PI * 2);
+      ctx.clip();
+      drawCover(ctx, photo, tx, ty, thumb);
+      ctx.restore();
+    } else {
+      drawIllustratedPlate(ctx, tx + thumb / 2, ty + thumb / 2, thumb / 2);
+    }
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `600 40px ${FONT}`;
-    ctx.fillText(truncate(ctx, meal.name, W - left * 2 - 200), left + 64, y);
+    ctx.fillText(truncate(ctx, meal.name, W - left * 2 - 270), left + 128, y);
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
     ctx.font = `700 36px ${FONT}`;

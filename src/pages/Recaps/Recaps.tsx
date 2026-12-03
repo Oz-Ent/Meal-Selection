@@ -9,6 +9,8 @@ import { AuthContext } from '../Auth/AuthContext/AuthContext';
 import { WrappedPlayer } from './wrapped/WrappedPlayer';
 import { DEMO_RECAP } from './wrapped/demoRecap';
 import { buildMealImageResolver } from './wrapped/mealImages';
+import { buildHistoryInsights } from './wrapped/history';
+import { buildDemoHistory } from './wrapped/demoHistory';
 import './wrapped/wrapped.css';
 
 export { RecapCard, type RecapCardProps } from './RecapCard';
@@ -68,8 +70,17 @@ export function Recaps() {
   const meals = mealsQuery?.data?.meals;
   const resolveMealImage = useMemo(() => buildMealImageResolver(meals), [meals]);
 
+  // Day-by-day selections power the extra photo scenes. If they fail, the story simply skips them.
+  const historyQuery = apiQueries.useYearMealHistoryQuery(year, { enabled: !demo });
+  const historyWeeks = historyQuery?.data;
+  const history = useMemo(
+    () => buildHistoryInsights(demo ? buildDemoHistory(year) : historyWeeks, year),
+    [demo, historyWeeks, year],
+  );
+
   const recapData = demo ? DEMO_RECAP : recapQuery?.data;
-  const isLoading = !demo && Boolean(recapQuery?.isLoading);
+  // Wait for history too, so scenes don't appear mid-story
+  const isLoading = !demo && (Boolean(recapQuery?.isLoading) || Boolean(historyQuery?.isLoading));
   const isError = !demo && Boolean(recapQuery?.isError);
   const cards = Array.isArray(recapData?.cards) ? recapData.cards : [];
 
@@ -119,6 +130,7 @@ export function Recaps() {
       userName={auth?.profile?.user?.name ?? null}
       onClose={close}
       resolveMealImage={resolveMealImage}
+      history={history}
     />
   );
 }

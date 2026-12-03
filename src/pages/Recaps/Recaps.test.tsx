@@ -31,6 +31,7 @@ jest.mock('../../api/useApiQueries', () => ({
       ],
     },
   }),
+  useYearMealHistoryQuery: () => ({ data: undefined, isLoading: false, isError: false }),
   useTasteProfileRecapQuery: () => ({
     data: mockRecapData,
     isLoading: mockRecapLoading,
