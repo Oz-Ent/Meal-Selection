@@ -4,6 +4,7 @@ import { Confetti, CountUp, Initials, Kicker, Rise, SceneShell } from '../primit
 import { buzz } from '../hooks';
 import { getFirstName, readTwin, toNumber } from '../wrappedData';
 import type { SceneProps } from './types';
+import { MealPhoto } from '../MealPhoto';
 
 const CARD_W = 280;
 const CARD_H = 150;
@@ -202,8 +203,21 @@ export function TasteTwinScene({ slide, onUnlock }: SceneProps) {
         </>
       ) : (
         <>
-          <div className="wr-pop relative z-10 mt-2" style={{ animationDelay: '100ms' }}>
-            <Initials name={name} bg={palette.accent} fg={palette.bg} size={104} />
+          <div
+            className="wr-pop relative z-10 mt-2 flex items-center"
+            style={{ animationDelay: '100ms' }}
+          >
+            <Initials name={name} bg={palette.accent} fg={palette.bg} size={96} />
+            {twin?.sharedTopMeal && (
+              <div className="-ml-5 rounded-full" style={{ boxShadow: `0 0 0 4px ${palette.bg}` }}>
+                <MealPhoto
+                  meal={{ name: twin.sharedTopMeal }}
+                  size={96}
+                  shadow={false}
+                  testId="wrapped-twin-meal-photo"
+                />
+              </div>
+            )}
           </div>
           <h2
             className="wr-slam wr-display relative z-10 mt-4 max-w-sm break-words text-[11vw] sm:text-5xl"

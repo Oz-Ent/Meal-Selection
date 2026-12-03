@@ -4,6 +4,7 @@ import { Kicker, RankChip, Rise, SceneShell } from '../primitives';
 import { useAfter } from '../hooks';
 import { formatCount } from '../wrappedData';
 import type { SceneProps } from './types';
+import { MealPhoto } from '../MealPhoto';
 
 const SEARCH_MS = 3400;
 
@@ -22,19 +23,19 @@ export function HiddenGemScene({ slide }: SceneProps) {
       <div className="relative z-10 flex flex-col items-center">
         <Kicker color={palette.accent}>Hidden gem</Kicker>
 
-        <div className="relative my-6 flex h-40 w-40 items-center justify-center">
-          {meta?.imageUrl ? (
-            <img
-              src={meta.imageUrl}
-              alt={mealName}
-              className="h-full w-full rounded-full border-4 object-cover"
-              style={{
-                borderColor: palette.accent,
-                boxShadow: found ? `0 0 70px ${palette.accent}` : 'none',
-              }}
-            />
-          ) : (
-            <span className="text-8xl" aria-hidden="true">
+        <div className="relative my-6 flex items-center justify-center">
+          <div
+            aria-hidden="true"
+            className="absolute inset-[-18px] rounded-full transition-opacity duration-700"
+            style={{ boxShadow: `0 0 90px ${palette.accent}`, opacity: found ? 1 : 0 }}
+          />
+          <MealPhoto
+            meal={{ id: meta?.mealId, name: mealName, imageUrl: meta?.imageUrl }}
+            size={190}
+            testId="wrapped-hidden-gem-photo"
+          />
+          {found && (
+            <span className="wr-pop absolute -right-3 -top-3 text-4xl" aria-hidden="true">
               💎
             </span>
           )}

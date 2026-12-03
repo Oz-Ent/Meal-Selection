@@ -5,6 +5,8 @@ import { Confetti, Kicker, Rise, SceneShell, WeaveBand } from '../primitives';
 import { buzz } from '../hooks';
 import { sharePoster } from '../sharePoster';
 import { formatCount, ordinal, type WrappedSummary } from '../wrappedData';
+import { MealPhoto } from '../MealPhoto';
+import { useMealImages } from '../mealImageContext';
 
 /** On-screen version of the share poster so people see exactly what they'll post. */
 export function PosterPreview({ summary }: { summary: WrappedSummary }) {
@@ -46,23 +48,36 @@ export function PosterPreview({ summary }: { summary: WrappedSummary }) {
             {summary.personalityLabel}
           </p>
         )}
-        <div className="mt-3 space-y-1">
-          <p
-            className="text-[8px] font-extrabold tracking-widest"
-            style={{ color: BRAND.plantain }}
-          >
-            TOP MEALS
-          </p>
-          {summary.topMeals.slice(0, 3).map((meal, i) => (
-            <p key={meal.id} className="flex justify-between gap-2 text-[10px] font-bold">
+        {summary.topMeals[0] && (
+          <div className="mt-3 flex items-center gap-2">
+            <MealPhoto meal={summary.topMeals[0]} size={62} testId="wrapped-poster-photo" />
+            <div className="min-w-0">
+              <p
+                className="text-[7px] font-extrabold tracking-widest"
+                style={{ color: BRAND.plantain }}
+              >
+                YOUR #1 PLATE
+              </p>
+              <p className="line-clamp-2 text-[11px] font-black leading-tight">
+                {summary.topMeals[0].name}
+              </p>
+              <p className="text-[9px] font-bold opacity-75">
+                {summary.topMeals[0].count}× this year
+              </p>
+            </div>
+          </div>
+        )}
+        <div className="mt-2 space-y-0.5">
+          {summary.topMeals.slice(1, 4).map((meal, i) => (
+            <p key={meal.id} className="flex justify-between gap-2 text-[9px] font-bold">
               <span className="truncate">
-                {i + 1}. {meal.name}
+                <span style={{ color: BRAND.plantain }}>{i + 2}</span> {meal.name}
               </span>
               <span className="shrink-0 opacity-70">{meal.count}×</span>
             </p>
           ))}
         </div>
-        <div className="mt-auto space-y-1.5">
+        <div className="mt-auto grid grid-cols-2 gap-1.5">
           {summary.twinName && (
             <div className="rounded-lg bg-white/10 px-2 py-1.5">
               <p
@@ -112,12 +127,13 @@ export function FinaleScene({
 }) {
   const palette = FINALE_PALETTE;
   const [shareState, setShareState] = useState<ShareState>('idle');
+  const heroImages = useMealImages(summary.topMeals[0] ?? null);
 
   const share = async () => {
     if (shareState === 'working') return;
     setShareState('working');
     try {
-      const outcome = await sharePoster(summary);
+      const outcome = await sharePoster(summary, { heroImages });
       setShareState(outcome === 'cancelled' ? 'idle' : outcome);
       if (outcome !== 'cancelled') buzz([20, 30, 20]);
     } catch {
