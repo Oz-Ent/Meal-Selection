@@ -1,6 +1,7 @@
 import { getCategoryPalette } from '../palettes';
 import { Kicker, Rays, Rise, SceneShell } from '../primitives';
 import { readCrown } from '../wrappedData';
+import { MealPhoto } from '../MealPhoto';
 import type { SceneProps } from './types';
 
 export function OfficeCrownScene({ slide }: SceneProps) {
@@ -33,23 +34,17 @@ export function OfficeCrownScene({ slide }: SceneProps) {
           <span className="block -translate-x-1/2">👑</span>
         </span>
         <div
-          className="wr-pop h-40 w-40 overflow-hidden rounded-full border-[6px]"
+          className="wr-plate-in rounded-full p-1.5"
           style={{
-            borderColor: palette.accent,
-            boxShadow: `0 0 60px ${palette.accent}88`,
-            background: '#2A1F0E',
+            background: `conic-gradient(${palette.accent}, #FFF3C4, ${palette.accent}, #8A6A2E, ${palette.accent})`,
+            boxShadow: `0 0 70px ${palette.accent}99`,
           }}
         >
-          {crown?.imageUrl ? (
-            <img src={crown.imageUrl} alt={mealName} className="h-full w-full object-cover" />
-          ) : (
-            <span
-              className="flex h-full w-full items-center justify-center text-7xl"
-              aria-hidden="true"
-            >
-              🍛
-            </span>
-          )}
+          <MealPhoto
+            meal={{ id: crown?.mealId, name: mealName, imageUrl: crown?.imageUrl }}
+            size={176}
+            testId="wrapped-crown-photo"
+          />
         </div>
       </div>
 

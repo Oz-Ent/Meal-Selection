@@ -17,6 +17,20 @@ let mockRecapLoading = false;
 let mockRecapError = false;
 
 jest.mock('../../api/useApiQueries', () => ({
+  useMealsQuery: () => ({
+    data: {
+      message: 'ok',
+      meals: [
+        {
+          id: 12,
+          name: 'Jollof Rice & Grilled Chicken',
+          imagePath: 'https://example.supabase.co/meals/jollofgrilledchicken.webp',
+          isActive: true,
+        },
+        { id: 15, name: 'Waakye', imagePath: 'https://example.supabase.co/meals/waakye.webp', isActive: true },
+      ],
+    },
+  }),
   useTasteProfileRecapQuery: () => ({
     data: mockRecapData,
     isLoading: mockRecapLoading,

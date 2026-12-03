@@ -1,10 +1,9 @@
-import { TopMealBadge } from '../../badges/TopMealBadge';
 import { getCategoryPalette } from '../palettes';
 import { Confetti, CountUp, Kicker, RankChip, Rays, SceneShell } from '../primitives';
 import { useAfter } from '../hooks';
+import { MealPhoto } from '../MealPhoto';
 import { readTopMeals, toNumber } from '../wrappedData';
 import type { SceneProps } from './types';
-import { Plate } from './IntroScene';
 
 const RUNNER_UP_STEP = 550;
 
@@ -28,33 +27,31 @@ export function TopMealScene({ slide }: SceneProps) {
 
       <Kicker color={palette.accent}>Your most-ordered meals</Kicker>
 
-      <div className="relative z-10 flex min-h-[260px] w-full flex-col items-center justify-center">
+      <div className="relative z-10 flex min-h-[280px] w-full flex-col items-center justify-center">
         {heroIn ? (
           <>
-            <div className="wr-drop">
-              {hero.imageUrl ? (
-                <TopMealBadge imageUrl={hero.imageUrl} alt={hero.name} />
-              ) : (
-                <div
-                  className="flex h-40 w-40 items-center justify-center rounded-full border-[6px]"
-                  style={{
-                    borderColor: palette.accent,
-                    background: 'rgba(0,0,0,0.15)',
-                    boxShadow: `0 0 50px ${palette.accent}66`,
-                  }}
-                >
-                  <Plate size={132} />
+            <div className="relative">
+              <div
+                aria-hidden="true"
+                className="absolute inset-[-14px] rounded-full"
+                style={{
+                  background: `radial-gradient(circle, ${palette.accent}AA 40%, transparent 70%)`,
+                }}
+              />
+              <div className="wr-plate-in relative">
+                <div className="wr-spin-slow" style={{ animationDuration: '60s' }}>
+                  <MealPhoto meal={hero} size={200} testId="wrapped-top-meal-photo" />
                 </div>
-              )}
+              </div>
+              <span
+                className="wr-pop wr-display absolute -right-2 -top-1 flex h-14 w-14 items-center justify-center rounded-full text-xl shadow-xl"
+                style={{ background: palette.accent, color: '#7A1F0E', animationDelay: '700ms' }}
+              >
+                #1
+              </span>
             </div>
-            <p
-              className="wr-rise mt-3 text-xs font-black uppercase tracking-[0.3em]"
-              style={{ color: palette.accent, animationDelay: '500ms' }}
-            >
-              #1
-            </p>
             <h2
-              className="wr-slam wr-display mt-1 max-w-sm break-words text-[10vw] sm:text-5xl"
+              className="wr-slam wr-display mt-4 max-w-sm break-words text-[10vw] sm:text-5xl"
               style={{ animationDelay: '600ms' }}
               data-testid="wrapped-top-meal-name"
             >
@@ -78,13 +75,14 @@ export function TopMealScene({ slide }: SceneProps) {
             return (
               <div
                 key={meal.id}
-                className="wr-rise flex items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-bold"
+                className="wr-rise flex items-center justify-between gap-2 rounded-2xl py-1.5 pl-1.5 pr-3 text-left text-sm font-bold"
                 style={{
                   animationDelay: `${300 + i * RUNNER_UP_STEP}ms`,
                   background: 'rgba(0,0,0,0.18)',
                 }}
               >
                 <span className="flex min-w-0 items-center gap-2">
+                  <MealPhoto meal={meal} size={34} shadow={false} />
                   <span className="w-6 shrink-0 text-xs" style={{ color: palette.accent }}>
                     #{rank}
                   </span>

@@ -8,6 +8,7 @@ import * as apiQueries from '../../api/useApiQueries';
 import { AuthContext } from '../Auth/AuthContext/AuthContext';
 import { WrappedPlayer } from './wrapped/WrappedPlayer';
 import { DEMO_RECAP } from './wrapped/demoRecap';
+import { buildMealImageResolver } from './wrapped/mealImages';
 import './wrapped/wrapped.css';
 
 export { RecapCard, type RecapCardProps } from './RecapCard';
@@ -55,6 +56,11 @@ export function Recaps() {
   const demo = useMemo(() => isLocalDemo(), []);
 
   const recapQuery = apiQueries.useTasteProfileRecapQuery({ year }, { enabled: !demo });
+  // The meal library gives us real photos for every dish, including ones a card only names.
+  // It never blocks the story: plates upgrade from illustrations as soon as it arrives.
+  const mealsQuery = apiQueries.useMealsQuery();
+  const meals = mealsQuery?.data?.meals;
+  const resolveMealImage = useMemo(() => buildMealImageResolver(meals), [meals]);
 
   const recapData = demo ? DEMO_RECAP : recapQuery?.data;
   const isLoading = !demo && Boolean(recapQuery?.isLoading);
@@ -106,6 +112,7 @@ export function Recaps() {
       year={year}
       userName={auth?.profile?.user?.name ?? null}
       onClose={close}
+      resolveMealImage={resolveMealImage}
     />
   );
 }
