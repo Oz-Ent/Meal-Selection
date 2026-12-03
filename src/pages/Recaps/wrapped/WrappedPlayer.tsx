@@ -11,7 +11,21 @@ import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 import type { RecapSlideCard } from '../../../api/Services/TasteProfileServices';
 import { SceneRenderer } from './scenes';
 import { getSceneConfig } from './scenes/sceneConfig';
-import { buildSceneList, buildSummary } from './wrappedData';
+import {
+  buildSceneList,
+  buildSummary,
+  readCrown,
+  readOpposite,
+  readTopMeals,
+  readTwin,
+} from './wrappedData';
+import { MealImageContext } from './mealImageContext';
+import {
+  passthroughResolver,
+  preloadImages,
+  type MealImageResolver,
+  type MealRef,
+} from './mealImages';
 import './wrapped.css';
 
 const TICK_MS = 100;
@@ -97,6 +111,32 @@ export interface WrappedPlayerProps {
   onClose: () => void;
   /** Disable to keep every scene up until the viewer taps (handy for demos). */
   autoAdvance?: boolean;
+  /** Finds real photos for meals; defaults to trusting each card's own imageUrl. */
+  resolveMealImage?: MealImageResolver;
+}
+
+/** Every meal the story will show, so we can warm the image cache up front. */
+function collectMealRefs(cards: RecapSlideCard[]): MealRef[] {
+  const refs: MealRef[] = [];
+  for (const card of cards) {
+    if (card.category === 'TOP_MEAL') refs.push(...readTopMeals(card));
+    if (card.category === 'OFFICE_CROWN') {
+      const crown = readCrown(card);
+      refs.push({ id: crown?.mealId, name: crown?.mealName, imageUrl: crown?.imageUrl });
+    }
+    if (
+      card.category === 'CONTRARIAN' &&
+      card.metadata &&
+      typeof card.metadata === 'object' &&
+      !Array.isArray(card.metadata)
+    ) {
+      const gem = card.metadata as { mealId?: number; mealName?: string; imageUrl?: string | null };
+      refs.push({ id: gem.mealId, name: gem.mealName, imageUrl: gem.imageUrl });
+    }
+    if (card.category === 'TASTE_TWIN') refs.push({ name: readTwin(card)?.sharedTopMeal });
+    if (card.category === 'TASTE_OPPOSITE') refs.push({ name: readOpposite(card)?.peerTopMeal });
+  }
+  return refs.filter((r) => r.id || r.name || r.imageUrl);
 }
 
 export function WrappedPlayer({
@@ -105,6 +145,7 @@ export function WrappedPlayer({
   userName,
   onClose,
   autoAdvance = true,
+  resolveMealImage = passthroughResolver,
 }: WrappedPlayerProps) {
   const scenes = useMemo(() => buildSceneList(cards), [cards]);
   const summary = useMemo(() => buildSummary(cards, year, userName), [cards, year, userName]);
@@ -138,6 +179,14 @@ export function WrappedPlayer({
   const prev = useCallback(() => goTo(index - 1), [goTo, index]);
   const unlock = useCallback(() => setUnlockedIndex(index), [index]);
   const replay = useCallback(() => goTo(0), [goTo]);
+
+  // Warm the cache so plates land fully loaded when their scene arrives
+  useEffect(() => {
+    const first = collectMealRefs(cards)
+      .map((ref) => resolveMealImage(ref)[0])
+      .filter((url): url is string => Boolean(url));
+    preloadImages(Array.from(new Set(first)));
+  }, [cards, resolveMealImage]);
 
   // Lock page scroll while the story is open
   useEffect(() => {
@@ -200,109 +249,111 @@ export function WrappedPlayer({
   );
 
   return (
-    <div
-      className="wr-root fixed inset-0 z-[100] flex items-center justify-center bg-black"
-      data-testid="wrapped-player"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Edziban Wrapped ${year}`}
-    >
-      {/* Desktop arrows, outside the phone frame */}
-      <button
-        type="button"
-        aria-label="Previous"
-        data-testid="wrapped-prev"
-        onClick={prev}
-        disabled={index === 0}
-        className="absolute left-[calc(50%-290px)] top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-0 sm:flex"
+    <MealImageContext.Provider value={resolveMealImage}>
+      <div
+        className="wr-root fixed inset-0 z-[100] flex items-center justify-center bg-black"
+        data-testid="wrapped-player"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Edziban Wrapped ${year}`}
       >
-        <ChevronLeft />
-      </button>
-      <button
-        type="button"
-        aria-label="Next"
-        data-testid="wrapped-next"
-        onClick={next}
-        disabled={index === last}
-        className="absolute right-[calc(50%-290px)] top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-0 sm:flex"
-      >
-        <ChevronRight />
-      </button>
-
-      <div className="relative h-full w-full overflow-hidden sm:h-[min(100%,880px)] sm:max-w-[440px] sm:rounded-[28px] sm:shadow-[0_0_80px_rgba(255,255,255,0.08)]">
-        {/* Stage */}
-        <div
-          className="absolute inset-0"
-          data-testid="wrapped-stage"
-          data-scene={scene.kind === 'card' ? scene.slide.category : scene.kind}
-          onPointerDown={onPointerDown}
-          onPointerUp={endHold}
-          onPointerCancel={endHold}
-          onPointerLeave={endHold}
-          onClick={onStageClick}
-          onContextMenu={(e) => e.preventDefault()}
+        {/* Desktop arrows, outside the phone frame */}
+        <button
+          type="button"
+          aria-label="Previous"
+          data-testid="wrapped-prev"
+          onClick={prev}
+          disabled={index === 0}
+          className="absolute left-[calc(50%-290px)] top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-0 sm:flex"
         >
-          <SceneRenderer
-            key={`${scene.id}-${playKey}`}
-            scene={scene}
-            summary={summary}
-            onUnlock={unlock}
-            onReplay={replay}
-            onClose={onClose}
-          />
-        </div>
+          <ChevronLeft />
+        </button>
+        <button
+          type="button"
+          aria-label="Next"
+          data-testid="wrapped-next"
+          onClick={next}
+          disabled={index === last}
+          className="absolute right-[calc(50%-290px)] top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-0 sm:flex"
+        >
+          <ChevronRight />
+        </button>
 
-        {/* Chrome: progress + controls */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-40 bg-gradient-to-b from-black/55 via-black/20 to-transparent px-3 pb-8 pt-[max(12px,env(safe-area-inset-top))]">
-          <div className="pointer-events-auto">
-            <StoryProgress
-              key={`${index}-${playKey}`}
-              count={scenes.length}
-              index={index}
-              duration={config.duration}
-              running={running}
-              onComplete={next}
-              onSelect={goTo}
-              labels={labels}
+        <div className="relative h-full w-full overflow-hidden sm:h-[min(100%,880px)] sm:max-w-[440px] sm:rounded-[28px] sm:shadow-[0_0_80px_rgba(255,255,255,0.08)]">
+          {/* Stage */}
+          <div
+            className="absolute inset-0"
+            data-testid="wrapped-stage"
+            data-scene={scene.kind === 'card' ? scene.slide.category : scene.kind}
+            onPointerDown={onPointerDown}
+            onPointerUp={endHold}
+            onPointerCancel={endHold}
+            onPointerLeave={endHold}
+            onClick={onStageClick}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <SceneRenderer
+              key={`${scene.id}-${playKey}`}
+              scene={scene}
+              summary={summary}
+              onUnlock={unlock}
+              onReplay={replay}
+              onClose={onClose}
             />
           </div>
-          <div className="mt-3 flex items-center justify-between text-white">
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.25em] drop-shadow">
-              Edziban Wrapped <span className="opacity-70">{year}</span>
-            </p>
-            <div className="pointer-events-auto flex items-center gap-1" data-interactive>
-              <button
-                type="button"
-                aria-label={paused ? 'Play' : 'Pause'}
-                data-testid="wrapped-pause"
-                onClick={() => setPaused((p) => !p)}
-                className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
-              >
-                {paused ? <Play size={18} /> : <Pause size={18} />}
-              </button>
-              <button
-                type="button"
-                aria-label="Close Wrapped"
-                data-testid="wrapped-close"
-                onClick={onClose}
-                className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
-              >
-                <X size={20} />
-              </button>
+
+          {/* Chrome: progress + controls */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-40 bg-gradient-to-b from-black/55 via-black/20 to-transparent px-3 pb-8 pt-[max(12px,env(safe-area-inset-top))]">
+            <div className="pointer-events-auto">
+              <StoryProgress
+                key={`${index}-${playKey}`}
+                count={scenes.length}
+                index={index}
+                duration={config.duration}
+                running={running}
+                onComplete={next}
+                onSelect={goTo}
+                labels={labels}
+              />
+            </div>
+            <div className="mt-3 flex items-center justify-between text-white">
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.25em] drop-shadow">
+                Edziban Wrapped <span className="opacity-70">{year}</span>
+              </p>
+              <div className="pointer-events-auto flex items-center gap-1" data-interactive>
+                <button
+                  type="button"
+                  aria-label={paused ? 'Play' : 'Pause'}
+                  data-testid="wrapped-pause"
+                  onClick={() => setPaused((p) => !p)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
+                >
+                  {paused ? <Play size={18} /> : <Pause size={18} />}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close Wrapped"
+                  data-testid="wrapped-close"
+                  onClick={onClose}
+                  className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
+                >
+                  <X size={20} />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
 
-        {paused && (
-          <div
-            className="pointer-events-none absolute left-1/2 top-[max(72px,calc(env(safe-area-inset-top)+60px))] z-40 -translate-x-1/2 rounded-full bg-black/60 px-4 py-1.5 text-[11px] font-bold uppercase tracking-widest text-white"
-            data-testid="wrapped-paused"
-          >
-            Paused
-          </div>
-        )}
+          {paused && (
+            <div
+              className="pointer-events-none absolute left-1/2 top-[max(72px,calc(env(safe-area-inset-top)+60px))] z-40 -translate-x-1/2 rounded-full bg-black/60 px-4 py-1.5 text-[11px] font-bold uppercase tracking-widest text-white"
+              data-testid="wrapped-paused"
+            >
+              Paused
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </MealImageContext.Provider>
   );
 }
 

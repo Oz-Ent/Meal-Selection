@@ -1,5 +1,9 @@
 import type { TasteProfileRecapResponse } from '../../../api/Services/TasteProfileServices';
 
+/** Real photos from the meal library, so the demo looks exactly like production. */
+const DEMO_IMAGES =
+  'https://rqjzrmhpyhuzbgcxeuhc.supabase.co/storage/v1/object/public/MealAppImages/meals/';
+
 /**
  * A complete recap covering every card category.
  * Used by the unit tests and by the local `?demo=wrapped` preview — never sent to the API.
@@ -72,7 +76,7 @@ export const DEMO_RECAP: TasteProfileRecapResponse = {
       id: 'top_meal',
       slideOrder: 4,
       category: 'TOP_MEAL',
-      title: 'Jollof Rice & Grilled Chicken',
+      title: 'Jollof with Grilled Chicken',
       subtitle: 'Your #1 Most Ordered Meal',
       description: 'You ordered it 48 times. That is roughly once a week, every week.',
       rank: 2,
@@ -82,18 +86,38 @@ export const DEMO_RECAP: TasteProfileRecapResponse = {
       percentile: null,
       officeAverage: null,
       metadata: [
-        { id: 12, name: 'Jollof Rice & Grilled Chicken', count: 48, imageUrl: null },
-        { id: 15, name: 'Waakye Special', count: 31, imageUrl: null },
-        { id: 21, name: 'Banku & Tilapia', count: 24, imageUrl: null },
-        { id: 8, name: 'Fufu with Light Soup', count: 19, imageUrl: null },
-        { id: 33, name: 'Red Red & Plantain', count: 14, imageUrl: null },
+        {
+          id: 38,
+          name: 'Jollof with Grilled Chicken',
+          count: 48,
+          imageUrl: `${DEMO_IMAGES}jollofgrilledchicken.webp`,
+        },
+        { id: 83, name: 'Waakye', count: 31, imageUrl: `${DEMO_IMAGES}waakye.webp` },
+        {
+          id: 61,
+          name: 'Banku with Grilled Tilapia',
+          count: 24,
+          imageUrl: `${DEMO_IMAGES}bankugrilledtilapia.webp`,
+        },
+        {
+          id: 67,
+          name: 'Fufu with Goat Light Soup',
+          count: 19,
+          imageUrl: `${DEMO_IMAGES}fufusoup.webp`,
+        },
+        {
+          id: 114,
+          name: 'Kenkey with Gravy and Fish',
+          count: 14,
+          imageUrl: `${DEMO_IMAGES}kenkeygravyfish.webp`,
+        },
       ],
     },
     {
       id: 'office_crown',
       slideOrder: 5,
       category: 'OFFICE_CROWN',
-      title: 'Waakye Special',
+      title: 'Waakye',
       subtitle: 'The office favourite',
       description: 'Ordered 1,204 times across the office this year.',
       rank: 1,
@@ -103,9 +127,9 @@ export const DEMO_RECAP: TasteProfileRecapResponse = {
       percentile: null,
       officeAverage: null,
       metadata: {
-        mealId: 15,
-        mealName: 'Waakye Special',
-        imageUrl: null,
+        mealId: 83,
+        mealName: 'Waakye',
+        imageUrl: `${DEMO_IMAGES}waakye.webp`,
         userOrderCount: 31,
         isUserTopMeal: false,
       },
@@ -114,7 +138,7 @@ export const DEMO_RECAP: TasteProfileRecapResponse = {
       id: 'contrarian',
       slideOrder: 6,
       category: 'CONTRARIAN',
-      title: 'Kontomire Stew & Yam',
+      title: 'Tuozaafi with Ayoyo Soup',
       subtitle: 'Your hidden gem',
       description: 'You ordered it 6 times.',
       rank: 1,
@@ -124,9 +148,9 @@ export const DEMO_RECAP: TasteProfileRecapResponse = {
       percentile: 3,
       officeAverage: null,
       metadata: {
-        mealId: 41,
-        mealName: 'Kontomire Stew & Yam',
-        imageUrl: null,
+        mealId: 90,
+        mealName: 'Tuozaafi with Ayoyo Soup',
+        imageUrl: `${DEMO_IMAGES}tzayoyosoup.webp`,
         totalOfficeOrders: 11,
       },
     },
@@ -218,7 +242,7 @@ export const DEMO_RECAP: TasteProfileRecapResponse = {
         userId: 93,
         name: 'Ama Owusu',
         personalityType: 'LOYALIST',
-        sharedTopMeal: 'Jollof Rice',
+        sharedTopMeal: 'Jollof',
         sharedFavoriteProtein: 'Chicken',
       },
     },
@@ -239,7 +263,7 @@ export const DEMO_RECAP: TasteProfileRecapResponse = {
         userId: 41,
         name: 'Kojo Asante',
         personalityType: 'EXPLORER',
-        peerTopMeal: 'Kontomire Stew',
+        peerTopMeal: 'Apim with Palava Sauce',
         peerFavoriteProtein: 'Fish',
       },
     },

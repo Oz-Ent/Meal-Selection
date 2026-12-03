@@ -53,7 +53,102 @@ function truncate(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 }
 
 /** Draws the story-sized poster (1080×1920) and resolves with a PNG blob. */
-export async function renderPoster(summary: WrappedSummary): Promise<Blob> {
+export interface PosterOptions {
+  /** Photo candidates for the #1 meal, best first. */
+  heroImages?: string[];
+}
+
+function wrapLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    const attempt = current ? `${current} ${word}` : word;
+    if (ctx.measureText(attempt).width <= maxWidth || !current) {
+      current = attempt;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  kept[maxLines - 1] = truncate(
+    ctx,
+    `${kept[maxLines - 1]} ${lines.slice(maxLines).join(' ')}`,
+    maxWidth,
+  );
+  return kept;
+}
+
+/** Loads the first candidate that succeeds with CORS, so the canvas stays exportable. */
+function loadFirstImage(urls: string[]): Promise<HTMLImageElement | null> {
+  return urls.reduce<Promise<HTMLImageElement | null>>(
+    (found, url) =>
+      found.then(
+        (img) =>
+          img ??
+          new Promise((resolve) => {
+            const candidate = new Image();
+            candidate.crossOrigin = 'anonymous';
+            const timer = window.setTimeout(() => resolve(null), 6000);
+            candidate.onload = () => {
+              window.clearTimeout(timer);
+              resolve(candidate);
+            };
+            candidate.onerror = () => {
+              window.clearTimeout(timer);
+              resolve(null);
+            };
+            candidate.src = url;
+          }),
+      ),
+    Promise.resolve(null),
+  );
+}
+
+function drawCover(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  size: number,
+) {
+  const side = Math.min(img.naturalWidth, img.naturalHeight);
+  const sx = (img.naturalWidth - side) / 2;
+  const sy = (img.naturalHeight - side) / 2;
+  ctx.drawImage(img, sx, sy, side, side, x, y, size, size);
+}
+
+function drawIllustratedPlate(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  ctx.fillStyle = '#F4EEDD';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = BRAND.pepper;
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.15, cy, r * 0.42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = BRAND.plantain;
+  ctx.beginPath();
+  ctx.ellipse(cx + r * 0.4, cy - r * 0.15, r * 0.18, r * 0.12, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = BRAND.leaf;
+  ctx.beginPath();
+  ctx.ellipse(cx + r * 0.2, cy + r * 0.42, r * 0.22, r * 0.09, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+export async function renderPoster(
+  summary: WrappedSummary,
+  options: PosterOptions = {},
+): Promise<Blob> {
   try {
     await Promise.all([
       document.fonts?.load(`900 120px Poppins`),
@@ -129,8 +224,8 @@ export async function renderPoster(summary: WrappedSummary): Promise<Blob> {
     const x = (W - width) / 2;
     ctx.fillStyle = summary.personalityColor;
     ctx.beginPath();
-    ctx.roundRect?.(x, 660, width, 104, 52);
-    if (!ctx.roundRect) ctx.rect(x, 660, width, 104);
+    if (ctx.roundRect) ctx.roundRect(x, 660, width, 104, 52);
+    else ctx.rect(x, 660, width, 104);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.fillText(truncate(ctx, label, width - 60), W / 2, 732);
@@ -141,32 +236,77 @@ export async function renderPoster(summary: WrappedSummary): Promise<Blob> {
     }
   }
 
-  // Columns: top meals + highlights
-  const left = 100;
-  let y = 950;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = BRAND.plantain;
-  ctx.font = `800 30px ${FONT}`;
-  ctx.fillText('TOP MEALS', left, y);
-  y += 20;
-  summary.topMeals.slice(0, 5).forEach((meal, i) => {
-    y += 76;
-    ctx.fillStyle = i === 0 ? BRAND.plantain : 'rgba(255,255,255,0.55)';
-    ctx.font = `900 52px ${FONT}`;
-    ctx.fillText(`${i + 1}`, left, y);
+  const left = 90;
+  let y = 900;
+
+  // Your #1 plate — the real photo when we have one
+  const heroMeal = summary.topMeals[0];
+  if (heroMeal) {
+    const size = 300;
+    const cx = left + size / 2;
+    const cy = y + size / 2;
+
+    const glow = ctx.createRadialGradient(cx, cy, size * 0.2, cx, cy, size * 0.75);
+    glow.addColorStop(0, 'rgba(255,201,60,0.55)');
+    glow.addColorStop(1, 'rgba(255,201,60,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - size, cy - size, size * 2, size * 2);
+
+    const photo = await loadFirstImage(options.heroImages ?? []);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = 40;
+    ctx.shadowOffsetY = 18;
+    ctx.beginPath();
+    ctx.arc(cx, cy, size / 2 - 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#141414';
+    ctx.fill();
+    ctx.restore();
+    if (photo) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, size / 2, 0, Math.PI * 2);
+      ctx.clip();
+      drawCover(ctx, photo, left, y, size);
+      ctx.restore();
+    } else {
+      drawIllustratedPlate(ctx, cx, cy, size / 2);
+    }
+
+    const tx = left + size + 44;
+    const tw = W - tx - left;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = BRAND.plantain;
+    ctx.font = `800 28px ${FONT}`;
+    ctx.fillText('YOUR #1 PLATE', tx, y + 70);
     ctx.fillStyle = '#FFFFFF';
-    const nameWidth = W - left * 2 - 180;
-    if (i === 0) fitText(ctx, meal.name, nameWidth, 52, 800);
-    else ctx.font = `600 44px ${FONT}`;
-    ctx.fillText(truncate(ctx, meal.name, nameWidth), left + 70, y);
+    ctx.font = `900 54px ${FONT}`;
+    const lines = wrapLines(ctx, heroMeal.name, tw, 3);
+    lines.forEach((line, i) => ctx.fillText(line, tx, y + 138 + i * 60));
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.font = `700 34px ${FONT}`;
+    ctx.fillText(`${heroMeal.count}× this year`, tx, y + 138 + lines.length * 60 + 10);
+    y += size + 40;
+  }
+
+  // Runners-up
+  summary.topMeals.slice(1, 5).forEach((meal, i) => {
+    y += 64;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = BRAND.plantain;
+    ctx.font = `900 42px ${FONT}`;
+    ctx.fillText(`${i + 2}`, left, y);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `600 40px ${FONT}`;
+    ctx.fillText(truncate(ctx, meal.name, W - left * 2 - 200), left + 64, y);
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.font = `700 38px ${FONT}`;
+    ctx.font = `700 36px ${FONT}`;
     ctx.fillText(`${meal.count}×`, W - left, y);
-    ctx.textAlign = 'left';
   });
 
-  y = Math.max(y + 110, 1460);
+  // Highlight tiles, side by side
+  y = Math.max(y + 60, 1560);
   const tiles: Array<{ title: string; value: string }> = [];
   if (summary.twinName) {
     tiles.push({
@@ -185,19 +325,26 @@ export async function renderPoster(summary: WrappedSummary): Promise<Blob> {
   }
   if (summary.spice) tiles.push({ title: 'SPICE LEVEL', value: summary.spice });
 
-  tiles.slice(0, 3).forEach((tile) => {
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  const shown = tiles.slice(0, 2);
+  const gap = 30;
+  const tileW = shown.length === 1 ? W - left * 2 : (W - left * 2 - gap) / 2;
+  const tileH = 170;
+  shown.forEach((tile, i) => {
+    const x = left + i * (tileW + gap);
+    ctx.fillStyle = 'rgba(255,255,255,0.09)';
     ctx.beginPath();
-    ctx.roundRect?.(left - 20, y - 66, W - (left - 20) * 2, 118, 28);
-    if (!ctx.roundRect) ctx.rect(left - 20, y - 66, W - (left - 20) * 2, 118);
+    if (ctx.roundRect) ctx.roundRect(x, y, tileW, tileH, 28);
+    else ctx.rect(x, y, tileW, tileH);
     ctx.fill();
+    ctx.textAlign = 'left';
     ctx.fillStyle = BRAND.plantain;
-    ctx.font = `800 26px ${FONT}`;
-    ctx.fillText(tile.title, left + 10, y - 22);
+    ctx.font = `800 24px ${FONT}`;
+    ctx.fillText(tile.title, x + 28, y + 50);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 40px ${FONT}`;
-    ctx.fillText(truncate(ctx, tile.value, W - left * 2 - 20), left + 10, y + 28);
-    y += 140;
+    ctx.font = `800 36px ${FONT}`;
+    wrapLines(ctx, tile.value, tileW - 56, 2).forEach((line, li) =>
+      ctx.fillText(line, x + 28, y + 100 + li * 44),
+    );
   });
 
   ctx.textAlign = 'center';
@@ -214,8 +361,11 @@ export async function renderPoster(summary: WrappedSummary): Promise<Blob> {
 }
 
 /** Opens the native share sheet with the poster, or downloads it where sharing files isn't supported. */
-export async function sharePoster(summary: WrappedSummary): Promise<ShareOutcome> {
-  const blob = await renderPoster(summary);
+export async function sharePoster(
+  summary: WrappedSummary,
+  options: PosterOptions = {},
+): Promise<ShareOutcome> {
+  const blob = await renderPoster(summary, options);
   const fileName = `edziban-wrapped-${summary.year}.png`;
   const file = new File([blob], fileName, { type: 'image/png' });
 

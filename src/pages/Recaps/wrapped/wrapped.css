@@ -116,6 +116,54 @@
   animation: wr-scene-in 0.45s ease-out both;
 }
 
+@keyframes wr-plate-in {
+  0% {
+    opacity: 0;
+    transform: rotate(-200deg) scale(0.2);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(12deg) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+}
+.wr-plate-in {
+  opacity: 0;
+  animation: wr-plate-in 1.1s cubic-bezier(0.25, 1, 0.35, 1) forwards;
+}
+
+@keyframes wr-plate-slide-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-60vw, 0, 0) rotate(-240deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+@keyframes wr-plate-slide-right {
+  from {
+    opacity: 0;
+    transform: translate3d(60vw, 0, 0) rotate(240deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+.wr-plate-slide-left {
+  opacity: 0;
+  animation: wr-plate-slide-left 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+.wr-plate-slide-right {
+  opacity: 0;
+  animation: wr-plate-slide-right 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
 /* ---------- loops ---------- */
 
 @keyframes wr-marquee-left {

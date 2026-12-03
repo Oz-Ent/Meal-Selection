@@ -1,6 +1,8 @@
 import { getPersonalityTheme } from '../../recapUtils';
 import { getCategoryPalette } from '../palettes';
 import { Initials } from '../primitives';
+import { MealPhoto } from '../MealPhoto';
+import type { MealRef } from '../mealImages';
 import { readOpposite } from '../wrappedData';
 import type { SceneProps } from './types';
 
@@ -16,6 +18,7 @@ function Side({
   bg,
   className,
   align,
+  plate,
 }: {
   label: string;
   name: string | null;
@@ -25,12 +28,18 @@ function Side({
   bg: string;
   className: string;
   align: 'top' | 'bottom';
+  plate: MealRef | null;
 }) {
   return (
     <div
       className={`relative flex flex-1 flex-col items-center px-6 text-center text-white ${align === 'top' ? 'justify-end pb-14 pt-20' : 'justify-start pb-16 pt-14'} ${className}`}
       style={{ background: bg }}
     >
+      {plate && align === 'bottom' && (
+        <div className="wr-plate-slide-right mb-3" style={{ animationDelay: '300ms' }}>
+          <MealPhoto meal={plate} size={110} />
+        </div>
+      )}
       <p className="text-[11px] font-bold uppercase tracking-[0.3em] opacity-80">{label}</p>
       <div className="mt-3 flex items-center gap-3">
         <Initials name={name ?? label} bg="rgba(255,255,255,0.18)" fg="#FFFFFF" size={56} />
@@ -43,6 +52,11 @@ function Side({
         {meal && <span className="rounded-full bg-black/20 px-3 py-1">🍛 {meal}</span>}
         {protein && <span className="rounded-full bg-black/20 px-3 py-1">🍗 {protein}</span>}
       </div>
+      {plate && align === 'top' && (
+        <div className="wr-plate-slide-left mt-3" style={{ animationDelay: '200ms' }}>
+          <MealPhoto meal={plate} size={110} />
+        </div>
+      )}
     </div>
   );
 }
@@ -66,6 +80,7 @@ export function TasteOppositeScene({ slide, summary }: SceneProps) {
         personality={summary.personalityLabel}
         meal={summary.topMeals[0]?.name ?? null}
         protein={null}
+        plate={summary.topMeals[0] ?? null}
         bg={`linear-gradient(160deg, ${ORANGE}, #9A3412)`}
         className="wr-split-left"
         align="top"
@@ -76,6 +91,7 @@ export function TasteOppositeScene({ slide, summary }: SceneProps) {
         personality={theirPersonality}
         meal={opposite?.peerTopMeal ?? null}
         protein={opposite?.peerFavoriteProtein ?? null}
+        plate={opposite?.peerTopMeal ? { name: opposite.peerTopMeal } : null}
         bg={`linear-gradient(200deg, ${BLUE}, #172554)`}
         className="wr-split-right"
         align="bottom"
