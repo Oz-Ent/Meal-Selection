@@ -524,3 +524,45 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ---- History scenes ---- */
+@keyframes wr-tile-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-25deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.12) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+.wr-tile-in {
+  animation: wr-tile-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes wr-needle {
+  0% {
+    transform: rotate(-90deg);
+  }
+  60% {
+    transform: rotate(calc(var(--wr-needle, 0deg) + 12deg));
+  }
+  100% {
+    transform: rotate(var(--wr-needle, 0deg));
+  }
+}
+.wr-needle {
+  animation: wr-needle 1600ms cubic-bezier(0.22, 1, 0.36, 1) 600ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wr-tile-in,
+  .wr-needle {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
+  }
+}

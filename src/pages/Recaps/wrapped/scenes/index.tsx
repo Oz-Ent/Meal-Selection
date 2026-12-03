@@ -10,6 +10,12 @@ import { StatScene } from './StatScene';
 import { TasteOppositeScene } from './TasteOppositeScene';
 import { TasteTwinScene } from './TasteTwinScene';
 import { TopMealScene } from './TopMealScene';
+import { PlateWallScene } from './PlateWallScene';
+import { ThisOrThatScene } from './ThisOrThatScene';
+import { WeekdaysScene } from './WeekdaysScene';
+import { CalendarScene } from './CalendarScene';
+import { FuelScene } from './FuelScene';
+import { FirstLastScene } from './FirstLastScene';
 
 export function SceneRenderer({
   scene,
@@ -27,6 +33,23 @@ export function SceneRenderer({
   if (scene.kind === 'intro') return <IntroScene summary={summary} />;
   if (scene.kind === 'finale')
     return <FinaleScene summary={summary} onReplay={onReplay} onClose={onClose} />;
+  if (scene.kind === 'insight') {
+    const insightProps = { summary, onUnlock };
+    switch (scene.insight) {
+      case 'plate-wall':
+        return <PlateWallScene {...insightProps} />;
+      case 'this-or-that':
+        return <ThisOrThatScene {...insightProps} />;
+      case 'weekdays':
+        return <WeekdaysScene {...insightProps} />;
+      case 'calendar':
+        return <CalendarScene {...insightProps} />;
+      case 'fuel':
+        return <FuelScene {...insightProps} />;
+      case 'first-last':
+        return <FirstLastScene {...insightProps} />;
+    }
+  }
 
   const props = { slide: scene.slide, summary, onUnlock };
   switch (scene.slide.category) {
