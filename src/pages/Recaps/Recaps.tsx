@@ -14,11 +14,17 @@ import './wrapped/wrapped.css';
 export { RecapCard, type RecapCardProps } from './RecapCard';
 export { WrappedPlayer, type WrappedPlayerProps } from './wrapped/WrappedPlayer';
 
-/** `?demo=wrapped` on a local dev host plays the full demo story without needing real data. */
+const DEV_TUNNEL_SUFFIXES = ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.dev', '.ngrok.io'];
+
+/** `?demo=wrapped` on a local dev host (or an ngrok tunnel to one) plays the demo story without real data. */
 function isLocalDemo(): boolean {
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname;
-  const isLocal = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost');
+  const isLocal =
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.localhost') ||
+    DEV_TUNNEL_SUFFIXES.some((suffix) => host.endsWith(suffix));
   return isLocal && new URLSearchParams(window.location.search).get('demo') === 'wrapped';
 }
 
