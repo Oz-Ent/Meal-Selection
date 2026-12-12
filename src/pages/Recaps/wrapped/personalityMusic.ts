@@ -33,6 +33,8 @@ export const DEFAULT_RECAP_MUSIC_URL = PERSONALITY_MUSIC_URLS.BALANCED;
 /** Maps remote track URL -> in-memory object URL (`blob:...`) once fetched. */
 const preloadedAudioUrls = new Map<string, string>();
 const inFlightAudioPreloads = new Map<string, Promise<string | null>>();
+/** Tracks URLs whose prefetch definitively returned a missing/invalid resource (400/404/410 or non-audio body). */
+const failedAudioUrls = new Set<string>();
 
 const isJsdomEnv = () =>
   typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent ?? '');
@@ -59,10 +61,19 @@ export function getCachedRecapAudioUrl(url?: string | null): string | null {
   return preloadedAudioUrls.get(url) ?? null;
 }
 
+/** Returns true if prefetch confirmed this track URL is missing or unreadable (e.g. 404). */
+export function isRecapAudioUnavailable(url?: string | null): boolean {
+  return Boolean(url && failedAudioUrls.has(url));
+}
+
 /** Fetches the personality track into memory (`Blob` -> `objectURL`) before playback starts. */
 export function prefetchRecapAudio(url?: string | null): Promise<string | null> {
   if (!url || isJsdomEnv() || typeof fetch !== 'function') {
     return Promise.resolve(getCachedRecapAudioUrl(url));
+  }
+
+  if (failedAudioUrls.has(url)) {
+    return Promise.resolve(null);
   }
 
   const cached = preloadedAudioUrls.get(url);
@@ -83,10 +94,33 @@ export function prefetchRecapAudio(url?: string | null): Promise<string | null> 
         url,
         controller ? { signal: controller.signal } : undefined,
       );
-      if (!response.ok) return null;
+      if (!response.ok) {
+        if (response.status === 400 || response.status === 404 || response.status === 410) {
+          failedAudioUrls.add(url);
+        }
+        return null;
+      }
+
+      const contentType = response.headers?.get?.('content-type')?.toLowerCase() ?? '';
+      if (
+        contentType &&
+        (contentType.startsWith('text/') ||
+          contentType.includes('json') ||
+          contentType.includes('xml'))
+      ) {
+        failedAudioUrls.add(url);
+        return null;
+      }
 
       const blob = await response.blob();
-      if (!blob || blob.size === 0 || typeof URL.createObjectURL !== 'function') {
+      const blobType = blob?.type?.toLowerCase() ?? '';
+      if (
+        !blob ||
+        blob.size === 0 ||
+        blobType.startsWith('text/') ||
+        blobType.includes('json') ||
+        typeof URL.createObjectURL !== 'function'
+      ) {
         return null;
       }
 
@@ -116,4 +150,5 @@ export function resetRecapAudioCache(): void {
   }
   preloadedAudioUrls.clear();
   inFlightAudioPreloads.clear();
+  failedAudioUrls.clear();
 }
