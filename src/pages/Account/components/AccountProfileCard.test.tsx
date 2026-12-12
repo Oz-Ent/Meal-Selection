@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { AccountProfileCard } from './AccountProfileCard';
 import type { UserProfileResponse } from '../../../api/Services/UserServices';
 
@@ -10,6 +11,10 @@ jest.mock('../../../api/useApiQueries', () => ({
   useUpdateUserProfileMutation: () => ({
     mutateAsync: mockMutateAsync,
     isPending: mockIsPending,
+  }),
+  useCreateUserLeaveMutation: () => ({
+    mutateAsync: jest.fn(),
+    isPending: false,
   }),
 }));
 
@@ -34,7 +39,9 @@ const createWrapper = () => {
     defaultOptions: { queries: { retry: false } },
   });
   return ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    </MemoryRouter>
   );
 };
 
@@ -44,20 +51,24 @@ describe('AccountProfileCard Component', () => {
     mockIsPending = false;
   });
 
-  it('renders user initials avatar, full name, emails, and reference details', () => {
+  it('renders user initials avatar, full name, emails, availability section, and reference details', () => {
     render(<AccountProfileCard profile={mockProfile} />, { wrapper: createWrapper() });
 
+    expect(screen.getByRole('heading', { name: 'Profile' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
     expect(screen.getByText('KM')).toBeInTheDocument();
     expect(screen.getByText('Kofi Mensah')).toBeInTheDocument();
     expect(screen.getAllByText('Software Engineer').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Jan 2023')).toBeInTheDocument();
     expect(screen.getAllByText('kofi.mensah@example.com').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Leave Days & Availability/i)).toBeInTheDocument();
+    expect(screen.getByText('Available for Meals')).toBeInTheDocument();
   });
 
   it('opens edit modal and displays current user details', () => {
     render(<AccountProfileCard profile={mockProfile} />, { wrapper: createWrapper() });
 
-    const editBtn = screen.getByRole('button');
+    const editBtn = screen.getByRole('button', { name: /Edit Profile/i });
     fireEvent.click(editBtn);
 
     expect(screen.getByText('Edit Account Details')).toBeInTheDocument();
@@ -68,7 +79,7 @@ describe('AccountProfileCard Component', () => {
   it('shows error when typing invalid email address or disposable domains', () => {
     render(<AccountProfileCard profile={mockProfile} />, { wrapper: createWrapper() });
 
-    const editBtn = screen.getByRole('button');
+    const editBtn = screen.getByRole('button', { name: /Edit Profile/i });
     fireEvent.click(editBtn);
 
     const emailInput = screen.getByDisplayValue('kofi.mensah@example.com');
@@ -89,7 +100,7 @@ describe('AccountProfileCard Component', () => {
   it('shows typo suggestions and applies suggestion on click', () => {
     render(<AccountProfileCard profile={mockProfile} />, { wrapper: createWrapper() });
 
-    const editBtn = screen.getByRole('button');
+    const editBtn = screen.getByRole('button', { name: /Edit Profile/i });
     fireEvent.click(editBtn);
 
     const emailInput = screen.getByDisplayValue('kofi.mensah@example.com');
@@ -110,7 +121,7 @@ describe('AccountProfileCard Component', () => {
 
     render(<AccountProfileCard profile={mockProfile} />, { wrapper: createWrapper() });
 
-    const editBtn = screen.getByRole('button');
+    const editBtn = screen.getByRole('button', { name: /Edit Profile/i });
     fireEvent.click(editBtn);
 
     const emailInput = screen.getByDisplayValue('kofi.mensah@example.com');
@@ -135,7 +146,7 @@ describe('AccountProfileCard Component', () => {
 
     render(<AccountProfileCard profile={mockProfile} />, { wrapper: createWrapper() });
 
-    const editBtn = screen.getByRole('button');
+    const editBtn = screen.getByRole('button', { name: /Edit Profile/i });
     fireEvent.click(editBtn);
 
     const saveBtn = screen.getByRole('button', { name: /Saving Changes.../i });

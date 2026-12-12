@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { INSIGHT_PALETTES } from '../palettes';
-import { Confetti, Kicker, Rise, SceneShell } from '../primitives';
+import { QuizCardStack } from '../../components/QuizCardStack';
+import { INSIGHT_PALETTES, BRAND } from '../palettes';
+import { Confetti, Kicker, Rise, SceneBody, SceneShell } from '../primitives';
 import { MealPhoto } from '../MealPhoto';
 import { buzz } from '../hooks';
 import { buildThisOrThatRounds, type CountedMeal } from '../history';
-import { BRAND } from '../palettes';
 import type { InsightSceneProps } from './types';
 
 const REVEAL_MS = 1500;
@@ -56,6 +56,7 @@ export function ThisOrThatScene({ summary, onUnlock }: InsightSceneProps) {
 
   return (
     <SceneShell palette={palette} testId="wrapped-scene-this-or-that">
+      <SceneBody>
       {done ? (
         <div className="flex flex-col items-center" data-testid="wrapped-tot-score">
           {score === rounds.length && (
@@ -87,72 +88,82 @@ export function ThisOrThatScene({ summary, onUnlock }: InsightSceneProps) {
           </div>
         </div>
       ) : (
-        <>
-          <Kicker color={palette.accent}>This or that?</Kicker>
-          <h2 className="wr-display text-[8.5vw] leading-tight sm:text-4xl">
-            Which did you order more?
-          </h2>
-          <p
-            className="mt-2 text-xs font-bold uppercase tracking-[0.25em]"
-            style={{ color: palette.muted }}
-          >
-            Round {roundIndex + 1} of {rounds.length}
-          </p>
+        <QuizCardStack
+          activeIndex={roundIndex}
+          accentColor={palette.accent}
+          previewAsBack
+          testId="wrapped-tot-quiz-stack"
+          cards={rounds.map((r, idx) => ({
+            key: `${r.left.name}-${r.right.name}-${idx}`,
+            content: (
+              <div className="flex h-full flex-col justify-between text-center">
+                <div>
+                  <Kicker color={palette.accent}>This or that?</Kicker>
+                  <h2 className="wr-display text-[6vw] leading-tight sm:text-2xl">
+                    Which did you order more?
+                  </h2>
+                </div>
 
-          <div
-            key={roundIndex}
-            data-interactive
-            className="relative mt-6 grid w-full max-w-sm grid-cols-2 gap-3"
-          >
-            {(['left', 'right'] as const).map((side) => {
-              const meal = round[side];
-              const isWinner = winnerOf(round) === side;
-              const revealed = Boolean(pick);
-              const chosen = pick === side;
-              return (
-                <button
-                  key={side}
-                  type="button"
-                  data-testid={`wrapped-tot-${side}`}
-                  onClick={() => choose(side)}
-                  disabled={revealed}
-                  className={`wr-tile-in flex flex-col items-center rounded-3xl px-2 pb-4 pt-5 transition-all duration-300 ${side === 'left' ? '' : ''}`}
-                  style={{
-                    animationDelay: side === 'left' ? '150ms' : '300ms',
-                    background: chosen ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.06)',
-                    border: `2px solid ${revealed && isWinner ? palette.accent : 'rgba(255,255,255,0.12)'}`,
-                    opacity: revealed && !isWinner ? 0.45 : 1,
-                    transform: revealed && isWinner ? 'scale(1.04)' : undefined,
-                  }}
+                <div
+                  key={roundIndex}
+                  data-interactive
+                  className="relative my-auto grid w-full grid-cols-2 gap-2.5 pt-2"
                 >
-                  <MealPhoto meal={meal} size={124} />
-                  <p className="mt-3 line-clamp-2 min-h-[2.5em] text-sm font-extrabold leading-tight">
-                    {meal.name}
-                  </p>
-                  <p
-                    className="mt-1 h-8 text-2xl font-black tabular-nums transition-opacity duration-300"
-                    style={{ color: palette.accent, opacity: revealed ? 1 : 0 }}
+                  {(['left', 'right'] as const).map((side) => {
+                    const meal = round[side];
+                    const isWinner = winnerOf(round) === side;
+                    const revealed = Boolean(pick);
+                    const chosen = pick === side;
+                    return (
+                      <button
+                        key={side}
+                        type="button"
+                        data-testid={`wrapped-tot-${side}`}
+                        onClick={() => choose(side)}
+                        disabled={revealed}
+                        className="flex flex-col items-center rounded-2xl px-2 pb-3 pt-4 transition-colors duration-200"
+                        style={{
+                          background: chosen ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.07)',
+                          border: `2px solid ${revealed && isWinner ? palette.accent : 'rgba(255,255,255,0.14)'}`,
+                          opacity: revealed && !isWinner ? 0.45 : 1,
+                        }}
+                      >
+                        <MealPhoto meal={meal} size={86} />
+                        <p className="mt-2.5 line-clamp-2 min-h-[2.4em] text-xs font-extrabold leading-tight">
+                          {meal.name}
+                        </p>
+                        <p
+                          className="mt-1 h-7 text-xl font-black tabular-nums transition-opacity duration-300"
+                          style={{ color: palette.accent, opacity: revealed ? 1 : 0 }}
+                        >
+                          {revealed ? `${meal.count}×` : ''}
+                        </p>
+                        {chosen && (
+                          <span className="wr-pop text-xs font-black" aria-live="polite">
+                            {isWinner ? '✅ Correct' : '❌ Nope'}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  <span
+                    aria-hidden="true"
+                    className="wr-display absolute left-1/2 top-[56px] flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full text-xs text-black shadow-xl"
+                    style={{ background: palette.accent }}
                   >
-                    {revealed ? `${meal.count}×` : ''}
-                  </p>
-                  {chosen && (
-                    <span className="wr-pop text-sm font-black" aria-live="polite">
-                      {isWinner ? '✅ Correct' : '❌ Nope'}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-            <span
-              aria-hidden="true"
-              className="wr-display absolute left-1/2 top-[86px] flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full text-sm text-black shadow-xl"
-              style={{ background: palette.accent }}
-            >
-              OR
-            </span>
-          </div>
-        </>
+                    OR
+                  </span>
+                </div>
+
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">
+                  Tap a dish to pick
+                </p>
+              </div>
+            ),
+          }))}
+        />
       )}
+      </SceneBody>
     </SceneShell>
   );
 }

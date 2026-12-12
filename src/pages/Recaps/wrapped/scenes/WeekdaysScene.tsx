@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { INSIGHT_PALETTES } from '../palettes';
-import { Kicker, Rise, SceneShell } from '../primitives';
+import { Kicker, Rise, SceneBody, SceneShell } from '../primitives';
 import { MealPhoto } from '../MealPhoto';
 import { buzz, prefersReducedMotion } from '../hooks';
 import { WEEKDAY_LONG, WEEKDAY_SHORT, type WeekdayFavourite } from '../history';
@@ -51,6 +51,7 @@ export function WeekdaysScene({ summary }: InsightSceneProps) {
       testId="wrapped-scene-weekdays"
       background={`radial-gradient(circle at 50% 45%, #0A7A4E 0%, ${palette.bg} 62%)`}
     >
+      <SceneBody>
       <Kicker color={palette.accent}>Your week on a plate</Kicker>
       <Rise
         delay={100}
@@ -118,6 +119,7 @@ export function WeekdaysScene({ summary }: InsightSceneProps) {
           </p>
         </div>
       )}
+      </SceneBody>
     </SceneShell>
   );
 }

@@ -11,7 +11,6 @@ import {
 } from '../../components/WeeklyMealCarousel/WeeklyMealCarousel';
 import ClockIllustration from '../../assets/Clock Illustration.svg';
 import ChipsIcon from '../../assets/chips.svg';
-import MenuIcon from '../../assets/admin/MenuIcon.webp';
 
 import { useAuth } from '../Auth/useAuth/useAuth';
 import { days } from '../../utils/Enums/DayOfWeek';
@@ -45,6 +44,7 @@ import MenuCard from '../../components/MenuCard/MenuCard';
 import Button from '../../components/Button/Button';
 import SearchBar from '../../components/SearchBar/SearchBar';
 import { getMenuCardsForRole } from '../../config/activitiesConfig';
+
 
 export interface AutoSelectedDayMeta {
   dayMealId?: number | null;
@@ -361,46 +361,50 @@ export function UserActivities() {
         <section className="w-full">
           {selectionsQuery.isLoading ? (
             /* Loading Progress Indicator */
-            <div
-              data-testid="carousel-loading-indicator"
-              className="flex min-h-36.25 w-full flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-surface p-6 shadow-xs"
-              role="status"
-              aria-label="Loading selections"
-            >
-              <div className="h-8 w-8">
-                <LoadingSpinner />
+            <div className="px-4 py-2 sm:px-6">
+              <div
+                data-testid="carousel-loading-indicator"
+                className="flex min-h-36.25 w-full flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-surface p-6 shadow-xs"
+                role="status"
+                aria-label="Loading selections"
+              >
+                <div className="h-8 w-8">
+                  <LoadingSpinner />
+                </div>
+                <p className="text-sm font-medium text-text-secondary">Loading your selections...</p>
               </div>
-              <p className="text-sm font-medium text-text-secondary">Loading your selections...</p>
             </div>
           ) : !hasSelections ? (
             /* When user HAS NO MEALS SELECTED / needs to plan */
-            <div
-              onClick={() => setIsSelectionOpen(true)}
-              className="relative flex min-h-36.25 items-center justify-between rounded-2xl border border-border bg-surface p-4 shadow-xs overflow-hidden cursor-pointer transition-all hover:border-border-hover hover:shadow-sm"
-            >
-              {/* Chips SVG icon top left */}
-              <img
-                src={ChipsIcon}
-                alt=""
-                className="absolute top-3 left-3.5 h-10 w-10 object-contain"
-              />
-
-              <div className="flex flex-col justify-center pt-8 max-w-50 sm:max-w-md">
-                <h1 className="text-base sm:text-lg font-bold text-text-primary leading-snug">
-                  Time To Plan Your Week!!
-                </h1>
-                <p className="mt-1 text-xs sm:text-sm text-text-secondary leading-relaxed">
-                  Choose your meals for the upcoming week before the window closes.
-                </p>
-              </div>
-
-              {/* 3D Clock Illustration right */}
-              <div className="shrink-0 pl-2">
+            <div className="px-4 py-2 sm:px-6" data-testid="plan-week-wrapper">
+              <div
+                onClick={() => setIsSelectionOpen(true)}
+                className="relative flex min-h-36.25 items-center justify-between rounded-2xl border border-border bg-surface p-4 shadow-xs overflow-hidden cursor-pointer transition-all hover:border-border-hover hover:shadow-sm"
+              >
+                {/* Chips SVG icon top left */}
                 <img
-                  src={ClockIllustration}
-                  alt="Clock Illustration"
-                  className="h-24 w-24 sm:h-28 sm:w-28 object-contain"
+                  src={ChipsIcon}
+                  alt=""
+                  className="absolute top-3 left-3.5 h-10 w-10 object-contain"
                 />
+
+                <div className="flex flex-col justify-center pt-8 max-w-50 sm:max-w-md">
+                  <h1 className="text-base sm:text-lg font-bold text-text-primary leading-snug">
+                    Time To Plan Your Week!!
+                  </h1>
+                  <p className="mt-1 text-xs sm:text-sm text-text-secondary leading-relaxed">
+                    Choose your meals for the upcoming week before the window closes.
+                  </p>
+                </div>
+
+                {/* 3D Clock Illustration right */}
+                <div className="shrink-0 pl-2">
+                  <img
+                    src={ClockIllustration}
+                    alt="Clock Illustration"
+                    className="h-24 w-24 sm:h-28 sm:w-28 object-contain"
+                  />
+                </div>
               </div>
             </div>
           ) : (
@@ -442,9 +446,9 @@ export function UserActivities() {
         showCloseButton
       >
         <section className="p-4 py-8 flex flex-col items-center text-center font-sans text-text-primary">
-          <div className="mb-4 flex h-24 w-24 items-center justify-center">
+          {/* <div className="flex h-24 w-24 items-center justify-center">
             <img src={MenuIcon} alt="Menu" className="h-full w-full object-contain" />
-          </div>
+          </div> */}
           <div className="mb-3 flex w-full items-center justify-between gap-3">
             <h2 className="text-left text-base font-bold text-text-primary">Select meals</h2>
             <Button
@@ -457,6 +461,7 @@ export function UserActivities() {
               onClick={() => void handleAutoSelect()}
             />
           </div>
+
           <button
             type="button"
             onClick={openSelfSelection}
@@ -485,6 +490,7 @@ export function UserActivities() {
           )}
         </section>
       </Modal>
+
 
       <ViewUserSelectionsModal
         isOpen={isAutoSelectConfirmOpen}

@@ -224,11 +224,9 @@ export function buildHistoryInsights(
  * ------------------------------------------------------------------ */
 
 export type InsightKind =
-  | 'plate-wall'
   | 'this-or-that'
   | 'weekdays'
   | 'calendar'
-  | 'fuel'
   | 'first-last';
 
 export interface CountedMeal extends MealRef {
@@ -296,21 +294,17 @@ export function availableInsights(
   counted: CountedMeal[],
 ): InsightKind[] {
   const kinds: InsightKind[] = [];
-  if (history && history.tallies.length >= 4) kinds.push('plate-wall');
   if (buildThisOrThatRounds(counted).length >= 2) kinds.push('this-or-that');
   if (history && history.weekdays.filter((w) => w.top).length >= 3) kinds.push('weekdays');
   if (history && history.plates >= 10) kinds.push('calendar');
-  if (history && history.calories >= 2000) kinds.push('fuel');
   if (history && history.firstPlate && history.lastPlate && history.plates >= 5)
     kinds.push('first-last');
   return kinds;
 }
 
 export const INSIGHT_LABELS: Record<InsightKind, string> = {
-  'plate-wall': 'Your year in plates',
   'this-or-that': 'This or that?',
   weekdays: 'Your week on a plate',
   calendar: 'Your year, day by day',
-  fuel: 'Fuel gauge',
   'first-last': 'First plate, latest plate',
 };

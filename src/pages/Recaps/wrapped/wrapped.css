@@ -4,7 +4,7 @@
  * ------------------------------------------------------------------ */
 
 .wr-root {
-  font-family: 'Poppins', 'Inter', sans-serif;
+  font-family: var(--font-recap, 'Poppins', 'Inter', sans-serif);
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -12,7 +12,7 @@
 }
 
 .wr-display {
-  font-family: 'Poppins', sans-serif;
+  font-family: var(--font-recap-display, 'Poppins', sans-serif);
   font-weight: 900;
   letter-spacing: -0.04em;
   line-height: 0.88;
@@ -262,36 +262,40 @@
   animation: wr-heartbeat 1.3s ease-in-out infinite;
 }
 
-@keyframes wr-pound {
-  0%,
-  100% {
-    transform: translate3d(0, -46px, 0) rotate(-8deg);
+@keyframes wr-heart-echo {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+    filter: blur(0px);
   }
-  45% {
-    transform: translate3d(0, 6px, 0) rotate(0deg);
-  }
-  55% {
-    transform: translate3d(0, 6px, 0) rotate(0deg);
-  }
-}
-.wr-pound {
-  animation: wr-pound 0.62s cubic-bezier(0.55, 0, 0.45, 1) infinite;
-  transform-origin: 50% 100%;
-}
-
-@keyframes wr-squash {
-  0%,
-  40%,
-  100% {
-    transform: scale(1, 1);
+  25% {
+    transform: scale(1.55);
+    opacity: 0.42;
+    filter: blur(4px);
   }
   50% {
-    transform: scale(1.08, 0.9);
+    transform: scale(2.1);
+    opacity: 0.22;
+    filter: blur(9px);
+  }
+  75% {
+    transform: scale(2.65);
+    opacity: 0.08;
+    filter: blur(15px);
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+    filter: blur(22px);
   }
 }
-.wr-squash {
-  animation: wr-squash 0.62s ease-in-out infinite;
-  transform-origin: 50% 100%;
+.wr-heart-echo-loop {
+  animation: wr-heart-echo 9s linear infinite;
+  will-change: transform, opacity, filter;
+}
+.wr-heart-echo {
+  animation: wr-heart-echo var(--wr-echo-dur, 4.5s) linear forwards;
+  will-change: transform, opacity, filter;
 }
 
 @keyframes wr-shake {
@@ -381,18 +385,16 @@
   animation: wr-grow-x 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 
-@keyframes wr-grow-y {
+@keyframes wr-flame-slide {
   from {
-    transform: scaleY(0);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: scaleY(1);
+    transform: translate3d(0, -1100px, 0);
   }
 }
-.wr-grow-y {
-  transform-origin: center bottom;
-  transform: scaleY(0);
-  animation: wr-grow-y 2.2s cubic-bezier(0.5, 0, 0.2, 1) forwards;
+.wr-flame-slide {
+  animation: wr-flame-slide 3.6s linear infinite;
 }
 
 @keyframes wr-ring {
@@ -544,25 +546,41 @@
   animation: wr-tile-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-@keyframes wr-needle {
-  0% {
-    transform: rotate(-90deg);
-  }
-  60% {
-    transform: rotate(calc(var(--wr-needle, 0deg) + 12deg));
-  }
-  100% {
-    transform: rotate(var(--wr-needle, 0deg));
-  }
-}
-.wr-needle {
-  animation: wr-needle 1600ms cubic-bezier(0.22, 1, 0.36, 1) 600ms both;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .wr-tile-in,
-  .wr-needle {
+  .wr-tile-in {
     animation-duration: 1ms;
     animation-delay: 0ms;
   }
+}
+
+/* ---- Fire embers (Spice scene) ---- */
+@keyframes wr-ember-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.75);
+  }
+  10% {
+    opacity: var(--wr-ember-opacity, 0.85);
+    transform: translate3d(calc(var(--wr-ember-sway, 16px) * 0.35), calc(var(--wr-ember-rise, -95vh) * 0.1), 0)
+      rotate(calc(var(--wr-ember-rot, 90deg) * 0.14)) scale(1);
+  }
+  42% {
+    opacity: calc(var(--wr-ember-opacity, 0.85) * 0.68);
+    transform: translate3d(var(--wr-ember-sway, 16px), calc(var(--wr-ember-rise, -95vh) * 0.42), 0)
+      rotate(calc(var(--wr-ember-rot, 90deg) * 0.46)) scale(0.92);
+  }
+  74% {
+    opacity: calc(var(--wr-ember-opacity, 0.85) * 0.3);
+    transform: translate3d(var(--wr-ember-drift, -20px), calc(var(--wr-ember-rise, -95vh) * 0.74), 0)
+      rotate(calc(var(--wr-ember-rot, 90deg) * 0.78)) scale(0.76);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--wr-ember-drift, -20px) * 1.25), var(--wr-ember-rise, -95vh), 0)
+      rotate(var(--wr-ember-rot, 90deg)) scale(0.45);
+  }
+}
+.wr-ember {
+  opacity: 0;
+  animation: wr-ember-rise var(--wr-ember-dur, 5200ms) linear var(--wr-ember-delay, 0ms) forwards;
 }

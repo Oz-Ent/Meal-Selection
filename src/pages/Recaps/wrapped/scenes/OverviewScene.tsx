@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { QuizCardStack } from '../../components/QuizCardStack';
 import { getCategoryPalette } from '../palettes';
-import { CountUp, Kicker, RankChip, Rise, SceneShell } from '../primitives';
+import { CountUp, Kicker, RankChip, Rise, SceneBody, SceneShell } from '../primitives';
 import { buzz } from '../hooks';
 import { buildGuessOptions, formatCount, guessVerdict, toNumber } from '../wrappedData';
 import type { SceneProps } from './types';
@@ -48,39 +49,50 @@ export function OverviewScene({ slide, summary, onUnlock }: SceneProps) {
 
   if (!revealed) {
     const options = buildGuessOptions(total);
+    const questionCard = {
+      key: 'overview-guess',
+      content: (
+        <div className="flex h-full flex-col justify-between py-1 text-center">
+          <div>
+            <Kicker>Pop quiz, {summary.firstName ?? 'chef'}</Kicker>
+            <h2 className="wr-display text-[6vw] leading-tight sm:text-2xl">
+              How many plates did you clear in {summary.year}?
+            </h2>
+            <p className="mt-1.5 text-xs font-semibold text-recap-muted">Go with your gut.</p>
+          </div>
+
+          <div className="my-auto flex w-full flex-col gap-2.5 pt-3">
+            {options.map((option) => (
+              <button
+                key={option}
+                type="button"
+                data-testid={`wrapped-guess-${option}`}
+                onClick={() => pick(option)}
+                className="wr-display w-full rounded-xl border-2 px-4 py-3 text-2xl tabular-nums transition-transform active:scale-95"
+                style={{
+                  borderColor: 'rgba(255,255,255,0.28)',
+                  background: 'rgba(255,255,255,0.08)',
+                  color: palette.ink,
+                }}
+              >
+                {formatCount(option)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ),
+    };
+
     return (
       <SceneShell palette={palette} testId="wrapped-scene-overview-guess">
-        <Kicker color={palette.accent}>Pop quiz, {summary.firstName ?? 'chef'}</Kicker>
-        <Rise delay={120} as="h2" className="wr-display text-[11vw] sm:text-5xl">
-          How many plates did you clear in {summary.year}?
-        </Rise>
-        <Rise
-          delay={350}
-          as="p"
-          className="mt-3 text-sm font-semibold"
-          style={{ color: palette.muted }}
-        >
-          Go with your gut.
-        </Rise>
-        <div className="mt-8 flex w-full max-w-xs flex-col gap-3" data-interactive>
-          {options.map((option, i) => (
-            <button
-              key={option}
-              type="button"
-              data-testid={`wrapped-guess-${option}`}
-              onClick={() => pick(option)}
-              className="wr-pop wr-display rounded-2xl border-[3px] px-6 py-4 text-3xl transition-transform active:scale-95"
-              style={{
-                animationDelay: `${500 + i * 120}ms`,
-                borderColor: palette.ink,
-                background: i === 1 ? palette.ink : 'transparent',
-                color: i === 1 ? palette.bg : palette.ink,
-              }}
-            >
-              {formatCount(option)}
-            </button>
-          ))}
-        </div>
+        <SceneBody>
+          <QuizCardStack
+            cards={[questionCard]}
+            activeIndex={0}
+            accentColor={palette.accent}
+            testId="wrapped-overview-quiz-stack"
+          />
+        </SceneBody>
       </SceneShell>
     );
   }
@@ -89,7 +101,8 @@ export function OverviewScene({ slide, summary, onUnlock }: SceneProps) {
 
   return (
     <SceneShell palette={palette} testId="wrapped-scene-overview">
-      {verdict && (
+      <SceneBody>
+        {verdict && (
         <Kicker color={palette.accent}>
           <span data-testid="wrapped-guess-verdict">{verdict}</span>
         </Kicker>
@@ -107,7 +120,7 @@ export function OverviewScene({ slide, summary, onUnlock }: SceneProps) {
           className="wr-display block text-[26vw] sm:text-[120px]"
         />
       </div>
-      <Rise delay={500} as="p" className="wr-display text-2xl" style={{ color: palette.accent }}>
+      <Rise delay={500} as="p" className="wr-display text-2xl text-recap-accent">
         {slide.unit || 'plates'} cleared
       </Rise>
 
@@ -123,7 +136,7 @@ export function OverviewScene({ slide, summary, onUnlock }: SceneProps) {
             </div>
             <div
               className="h-3 overflow-hidden rounded-full"
-              style={{ background: 'rgba(27,20,5,0.12)' }}
+              style={{ background: 'rgba(255,255,255,0.14)' }}
             >
               <div
                 className="wr-grow-x h-full rounded-full"
@@ -136,13 +149,13 @@ export function OverviewScene({ slide, summary, onUnlock }: SceneProps) {
             </div>
           </div>
           <div>
-            <div className="mb-1 flex justify-between" style={{ color: palette.muted }}>
+            <div className="mb-1 flex justify-between text-recap-muted">
               <span>Office average</span>
               <span>{formatCount(officeAverage)}</span>
             </div>
             <div
               className="h-3 overflow-hidden rounded-full"
-              style={{ background: 'rgba(27,20,5,0.12)' }}
+              style={{ background: 'rgba(255,255,255,0.14)' }}
             >
               <div
                 className="wr-grow-x h-full rounded-full"
@@ -157,15 +170,11 @@ export function OverviewScene({ slide, summary, onUnlock }: SceneProps) {
         </Rise>
       )}
 
-      <Rise
-        delay={1800}
-        as="p"
-        className="mt-5 max-w-xs text-sm font-medium"
-        style={{ color: palette.muted }}
-      >
+      <Rise delay={1800} as="p" className="mt-5 max-w-xs text-sm font-medium text-recap-muted">
         {slide.description}
       </Rise>
       <RankChip slide={slide} palette={palette} delay={2100} />
+      </SceneBody>
     </SceneShell>
   );
 }

@@ -1,97 +1,50 @@
 import { useContext, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Sparkles } from 'lucide-react';
 import { NavBar } from '../../components/NavBar/NavBar';
 import { BottomNavbar } from '../../components/BottomNavbar/BottomNavbar';
 import Button from '../../components/Button/Button';
-import * as apiQueries from '../../api/useApiQueries';
 import { AuthContext } from '../Auth/AuthContext/AuthContext';
 import { WrappedPlayer } from './wrapped/WrappedPlayer';
-import { DEMO_RECAP } from './wrapped/demoRecap';
-import { buildMealImageResolver } from './wrapped/mealImages';
-import { buildHistoryInsights } from './wrapped/history';
-import { buildDemoHistory } from './wrapped/demoHistory';
+import { resolveRecapYear, useRecapStoryData } from './useRecapStoryData';
 import './wrapped/wrapped.css';
 
 export { RecapCard, type RecapCardProps } from './RecapCard';
 export { WrappedPlayer, type WrappedPlayerProps } from './wrapped/WrappedPlayer';
+export { GradientBackground, type GradientBackgroundProps } from './components/GradientBackground';
 
-const DEV_TUNNEL_SUFFIXES = ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.dev', '.ngrok.io'];
-
-/** `?demo=wrapped` on a local dev host (or an ngrok tunnel to one) plays the demo story without real data. */
-function isLocalDemo(): boolean {
-  if (typeof window === 'undefined') return false;
-  const host = window.location.hostname;
-  const isLocal =
-    host === 'localhost' ||
-    host === '127.0.0.1' ||
-    host.endsWith('.localhost') ||
-    DEV_TUNNEL_SUFFIXES.some((suffix) => host.endsWith(suffix));
-  return isLocal && new URLSearchParams(window.location.search).get('demo') === 'wrapped';
+export interface RecapsProps {
+  year?: number;
+  backUrl?: string;
 }
 
-function CookingLoader() {
-  return (
-    <div
-      data-testid="recap-loading"
-      role="status"
-      className="wr-root fixed inset-0 z-[100] flex flex-col items-center justify-center gap-6 bg-[#06281b] px-6 text-center text-[#F7F3E8]"
-    >
-      <div className="relative" aria-hidden="true">
-        <div className="absolute -top-10 left-1/2 flex -translate-x-1/2 gap-3">
-          {[0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className="wr-steam block h-8 w-1.5 rounded-full bg-white/60"
-              style={{ animationDelay: `${i * 0.4}s` }}
-            />
-          ))}
-        </div>
-        <div className="wr-float text-7xl">🍲</div>
-      </div>
-      <div>
-        <p className="wr-display text-3xl">Cooking up your year…</p>
-        <p className="mt-2 text-sm text-[#F7F3E8]/70">Counting plates, weighing peppers, judging your choices.</p>
-      </div>
-    </div>
-  );
-}
-
-export function Recaps() {
+export function Recaps({ year: propYear, backUrl = '/activities' }: RecapsProps = {}) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { year: yearParam } = useParams<{ year?: string }>();
+  const [searchParams] = useSearchParams();
   const auth = useContext(AuthContext);
-  const year = useMemo(() => new Date().getFullYear(), []);
-  const demo = useMemo(() => isLocalDemo(), []);
 
-  const recapQuery = apiQueries.useTasteProfileRecapQuery({ year }, { enabled: !demo });
-  // The meal library gives us real photos for every dish, including ones a card only names.
-  // It never blocks the story: plates upgrade from illustrations as soon as it arrives.
-  const mealsQuery = apiQueries.useMealsQuery();
-  const meals = mealsQuery?.data?.meals;
-  const resolveMealImage = useMemo(() => buildMealImageResolver(meals), [meals]);
-
-  // Day-by-day selections power the extra photo scenes. If they fail, the story simply skips them.
-  const historyQuery = apiQueries.useYearMealHistoryQuery(year, { enabled: !demo });
-  const historyWeeks = historyQuery?.data;
-  const history = useMemo(
-    () => buildHistoryInsights(demo ? buildDemoHistory(year) : historyWeeks, year),
-    [demo, historyWeeks, year],
+  const year = useMemo(
+    () => resolveRecapYear(yearParam ?? searchParams.get('year'), propYear),
+    [yearParam, searchParams, propYear],
   );
 
-  const recapData = demo ? DEMO_RECAP : recapQuery?.data;
-  // Wait for history too, so scenes don't appear mid-story
-  const isLoading = !demo && (Boolean(recapQuery?.isLoading) || Boolean(historyQuery?.isLoading));
-  const isError = !demo && Boolean(recapQuery?.isError);
-  const cards = Array.isArray(recapData?.cards) ? recapData.cards : [];
+  const resolvedBackUrl =
+    (location.state as { backUrl?: string } | null)?.backUrl ?? backUrl;
 
-  const close = () => navigate('/activities');
+  const { cards, history, resolveMealImage, isLoading, isError } = useRecapStoryData(year);
 
-  if (isLoading) return <CookingLoader />;
+  const close = () => navigate(resolvedBackUrl);
 
-  if (isError || cards.length === 0) {
+  if (!isLoading && (isError || cards.length === 0)) {
+    const backLabel = resolvedBackUrl.startsWith('/account/recaps')
+      ? 'Back to Recaps'
+      : 'Back to Home';
+
     return (
       <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col bg-app-bg pb-28 text-text-primary font-sans">
-        <NavBar title="Edziban Wrapped" backUrl="/activities" />
+        <NavBar title={`Edziban Wrapped ${year}`} backUrl={resolvedBackUrl} onBackClick={close} />
         <div className="flex flex-1 flex-col px-4 pt-4 sm:px-6">
           <div
             data-testid="recap-empty-state"
@@ -112,7 +65,7 @@ export function Recaps() {
                 variant="primary"
                 size="sm"
                 icon={<ArrowLeft size={16} />}
-                label="Back to Home"
+                label={backLabel}
                 onClick={close}
               />
             </div>
@@ -131,6 +84,7 @@ export function Recaps() {
       onClose={close}
       resolveMealImage={resolveMealImage}
       history={history}
+      isLoading={isLoading}
     />
   );
 }

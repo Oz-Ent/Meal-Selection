@@ -28,20 +28,16 @@ export type WrappedScene =
 
 /** Where each extra scene slots in: right after the first of these cards that exists. */
 const INSIGHT_ANCHORS: Record<InsightKind, RecapCardCategory[]> = {
-  'plate-wall': ['OVERVIEW'],
   'this-or-that': ['TOP_MEAL', 'OVERVIEW'],
   weekdays: ['CONTRARIAN', 'OFFICE_CROWN', 'TOP_MEAL'],
   calendar: ['LOYALTY', 'EXPLORER', 'CONTRARIAN'],
-  fuel: ['SPICE', 'SWALLOW', 'PROTEIN_CHAMPION'],
   'first-last': ['PROTEIN_CHAMPION', 'SPICE', 'SWALLOW', 'EXPLORER'],
 };
 
 const INSIGHT_ORDER: InsightKind[] = [
-  'plate-wall',
   'this-or-that',
   'weekdays',
   'calendar',
-  'fuel',
   'first-last',
 ];
 
@@ -49,7 +45,11 @@ export function buildSceneList(
   cards: RecapSlideCard[],
   insights: InsightKind[] = [],
 ): WrappedScene[] {
-  const ordered = [...cards].sort((a, b) => a.slideOrder - b.slideOrder);
+  // Taste Twin & Taste Opposite share a single flippable card scene
+  const hasTwin = cards.some((card) => card.category === 'TASTE_TWIN');
+  const ordered = [...cards]
+    .filter((card) => !(hasTwin && card.category === 'TASTE_OPPOSITE'))
+    .sort((a, b) => a.slideOrder - b.slideOrder);
   const after = new Map<string, InsightKind[]>();
   const unplaced: InsightKind[] = [];
   for (const insight of INSIGHT_ORDER.filter((kind) => insights.includes(kind))) {
@@ -123,6 +123,7 @@ export function findCard(
 
 export interface WrappedSummary {
   year: number;
+  fullName: string | null;
   firstName: string | null;
   totalMeals: number | null;
   officeAverage: number | null;
@@ -131,9 +132,14 @@ export interface WrappedSummary {
   personalityTitle: string | null;
   personalityColor: string;
   topMeals: RecapTopMealItem[];
+  twin: Partial<RecapTasteTwinMetadata> | null;
   twinName: string | null;
   twinSimilarity: number | null;
+  twinDescription: string | null;
+  opposite: Partial<RecapTasteOppositeMetadata> | null;
   oppositeName: string | null;
+  oppositeSimilarity: number | null;
+  oppositeDescription: string | null;
   spice: string | null;
   bestRank: { label: string; rank: number; total: number } | null;
   /** Day-by-day history, when we could load it */
@@ -147,6 +153,14 @@ export function getFirstName(name?: string | null): string | null {
   if (!name) return null;
   const first = name.trim().split(/\s+/)[0];
   return first ? first : null;
+}
+
+export function getFirstAndLastName(name?: string | null): { first: string; last: string } {
+  if (!name) return { first: '', last: '' };
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { first: '', last: '' };
+  if (parts.length === 1) return { first: parts[0], last: '' };
+  return { first: parts[0], last: parts[parts.length - 1] };
 }
 
 export function getPersonalityKeyFromSlide(slide?: RecapSlideCard): string | null {
@@ -199,6 +213,7 @@ export function buildSummary(
 
   return {
     year,
+    fullName: userName?.trim() || null,
     firstName: getFirstName(userName),
     totalMeals: toNumber(overview?.value),
     officeAverage: toNumber(overview?.officeAverage),
@@ -207,9 +222,14 @@ export function buildSummary(
     personalityTitle: personality?.title ?? null,
     personalityColor: personalityTheme?.primaryColor ?? '#E7B766',
     topMeals,
+    twin: readTwin(twin),
     twinName: readTwin(twin)?.name ?? null,
     twinSimilarity: toNumber(twin?.value),
+    twinDescription: twin?.description ?? null,
+    opposite: readOpposite(opposite),
     oppositeName: readOpposite(opposite)?.name ?? null,
+    oppositeSimilarity: toNumber(opposite?.value),
+    oppositeDescription: opposite?.description ?? null,
     spice: spice
       ? `${spice.value}${spice.unit && spice.unit !== '%' ? ` ${spice.unit}` : spice.unit}`
       : null,
@@ -285,3 +305,20 @@ export function seeded(index: number, salt = 1): number {
   const x = Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453;
   return x - Math.floor(x);
 }
+
+/* ------------------------------------------------------------------
+ * One-time per-browser-load personality card reveal state
+ * ------------------------------------------------------------------ */
+
+const revealedPersonalitySlides = new Set<string>();
+
+export const hasRevealedPersonality = (key: string): boolean =>
+  revealedPersonalitySlides.has(key);
+
+export const markPersonalityRevealed = (key: string): void => {
+  revealedPersonalitySlides.add(key);
+};
+
+export const resetPersonalityReveals = (): void => {
+  revealedPersonalitySlides.clear();
+};

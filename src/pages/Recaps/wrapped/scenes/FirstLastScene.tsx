@@ -1,5 +1,5 @@
 import { INSIGHT_PALETTES } from '../palettes';
-import { CountUp, Kicker, Rise, SceneShell } from '../primitives';
+import { CountUp, Kicker, Rise, SceneBody, SceneShell } from '../primitives';
 import { MealPhoto } from '../MealPhoto';
 import { WEEKDAY_SHORT, formatDay, type HistoryDay } from '../history';
 import type { InsightSceneProps } from './types';
@@ -22,23 +22,12 @@ export function FirstLastScene({ summary }: InsightSceneProps) {
 
   return (
     <SceneShell palette={palette} testId="wrapped-scene-first-last">
-      <Kicker color={palette.accent}>First plate, latest plate</Kicker>
+      <SceneBody>
+      <Kicker>First plate, latest plate</Kicker>
 
       <div className="flex w-full max-w-sm items-start justify-between gap-2">
-        <Bookend
-          label="Where it started"
-          day={first}
-          delay={200}
-          align="left"
-          accent={palette.accent}
-        />
-        <Bookend
-          label="Latest plate"
-          day={last}
-          delay={700}
-          align="right"
-          accent={palette.accent}
-        />
+        <Bookend label="Where it started" day={first} delay={200} align="left" />
+        <Bookend label="Latest plate" day={last} delay={700} align="right" />
       </div>
 
       <div className="relative mt-3 w-full max-w-[260px]" aria-hidden="true">
@@ -53,16 +42,13 @@ export function FirstLastScene({ summary }: InsightSceneProps) {
       <Rise delay={1200} as="p" className="mt-3 text-lg font-black">
         <CountUp value={history.plates} delay={1200} /> plates along the way
       </Rise>
-      <Rise delay={1500} as="p" className="mt-1 max-w-xs text-sm" style={{ color: palette.muted }}>
+      <Rise delay={1500} as="p" className="mt-1 max-w-xs text-sm text-recap-muted">
         {sameMeal ? 'Full circle. Same plate, start to finish.' : 'Look how far you have come.'}
       </Rise>
 
       {milestones.length > 0 && (
         <Rise delay={1900} className="mt-6 w-full max-w-sm">
-          <p
-            className="mb-2 text-[10px] font-extrabold uppercase tracking-[0.25em]"
-            style={{ color: palette.accent }}
-          >
+          <p className="mb-2 text-[10px] font-extrabold uppercase tracking-[0.25em] text-recap-accent">
             Milestone plates
           </p>
           <div className="flex justify-center gap-3">
@@ -84,14 +70,13 @@ export function FirstLastScene({ summary }: InsightSceneProps) {
                 <p className="mt-1 line-clamp-2 text-[10px] font-bold leading-tight">
                   {day.meal?.name}
                 </p>
-                <p className="text-[10px]" style={{ color: palette.muted }}>
-                  {formatDay(day.date)}
-                </p>
+                <p className="text-[10px] text-recap-muted">{formatDay(day.date)}</p>
               </div>
             ))}
           </div>
         </Rise>
       )}
+      </SceneBody>
     </SceneShell>
   );
 }
@@ -101,13 +86,11 @@ function Bookend({
   day,
   delay,
   align,
-  accent,
 }: {
   label: string;
   day: HistoryDay;
   delay: number;
   align: 'left' | 'right';
-  accent: string;
 }) {
   return (
     <div
@@ -115,10 +98,7 @@ function Bookend({
       style={{ animationDelay: `${delay}ms` }}
       data-testid={`wrapped-${align === 'left' ? 'first' : 'last'}-plate`}
     >
-      <p
-        className="text-[10px] font-extrabold uppercase tracking-[0.2em]"
-        style={{ color: accent }}
-      >
+      <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-recap-accent">
         {label}
       </p>
       <p className="mb-2 text-xs font-bold opacity-70">

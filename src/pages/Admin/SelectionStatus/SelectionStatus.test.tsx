@@ -417,10 +417,12 @@ describe('SelectionStatus Admin Page', () => {
     const guestTab = screen.getByRole('button', { name: /guests/i });
     fireEvent.click(guestTab);
 
-    expect(screen.getByText('Jollof Rice & Chicken')).toBeInTheDocument();
-    expect(screen.getByText('1 portion')).toBeInTheDocument();
-    expect(screen.getByText('Fried Rice & Beef')).toBeInTheDocument();
-    expect(screen.getByText('3 portions')).toBeInTheDocument();
+    const jollofHeading = screen.getByText('Jollof Rice & Chicken');
+    expect(jollofHeading).toBeInTheDocument();
+    expect(within(jollofHeading.parentElement!).getByText('1')).toBeInTheDocument();
+    const friedRiceHeading = screen.getByText('Fried Rice & Beef');
+    expect(friedRiceHeading).toBeInTheDocument();
+    expect(within(friedRiceHeading.parentElement!).getByText('3')).toBeInTheDocument();
 
     // Click delete on 1-portion item -> opens confirmation modal
     const deleteButtons = screen.getAllByRole('button', { name: /delete guest selection/i });
@@ -525,18 +527,16 @@ describe('SelectionStatus Admin Page', () => {
     fireEvent.click(guestTab);
 
     // 1-portion item has a checkbox (Jollof Rice & Chicken)
-    const select1PortionBtn = screen.getByRole('button', {
-      name: /select guest meal jollof rice & chicken/i,
-    });
+    const select1PortionBtn = screen.getByRole('checkbox');
     expect(select1PortionBtn).toBeInTheDocument();
 
     // Check the box for Jollof Rice (id: 101)
     fireEvent.click(select1PortionBtn);
 
     // Floating action bar appears
-    const deleteSelectedBtn = screen.getByRole('button', { name: /delete selected \(1\)/i });
+    const deleteSelectedBtn = screen.getByRole('button', { name: /^delete$/i });
     expect(deleteSelectedBtn).toBeInTheDocument();
-    expect(deleteSelectedBtn.closest('div.sticky')).toHaveTextContent(/1\s*guest meal selected/i);
+    expect(deleteSelectedBtn.closest('div.sticky')).toHaveTextContent(/1\s*meal selected/i);
 
     // Clicking delete selected opens confirmation modal
     fireEvent.click(deleteSelectedBtn);
@@ -553,15 +553,16 @@ describe('SelectionStatus Admin Page', () => {
     });
   });
 
-  it('opens Manage Selections modal from the icon button beside Close Selection, groups by day/user, selects count, and batch modifies to Holiday/Unavailable or deletes', async () => {
+  it('switches to inline Manage Selections view from Menu 1 pencil button, groups by day/user, selects count, and batch modifies to Holiday/Unavailable or deletes', async () => {
     renderComponent();
 
     const manageBtn = screen.getByTestId('manage-selections-btn');
     expect(manageBtn).toBeInTheDocument();
     fireEvent.click(manageBtn);
 
-    expect(screen.getByRole('heading', { name: 'Manage Selections' })).toBeInTheDocument();
-    expect(screen.getByText(/Manage selections for week/i)).toBeInTheDocument();
+    expect(screen.getByTestId('manage-selections-view')).toBeInTheDocument();
+    expect(screen.getByTestId('selection-status-menu-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('selection-status-menu-1')).not.toBeInTheDocument();
 
     // Default grouped by Day (MONDAY and TUESDAY groups visible)
     expect(screen.getByTestId('day-group-MONDAY')).toBeInTheDocument();
@@ -578,12 +579,13 @@ describe('SelectionStatus Admin Page', () => {
     fireEvent.click(user4Box[1]); // item 501
     fireEvent.click(user1Box[1]); // item 502
 
-    expect(screen.getByTestId('manage-selections-batch-bar')).toHaveTextContent(
-      /2\s*selections selected/i,
-    );
+    const batchBar = screen.getByTestId('manage-selections-batch-bar');
+    expect(batchBar).toHaveTextContent(/2\s*selections selected/i);
+    expect(batchBar.parentElement).toHaveClass('fixed', 'bottom-4');
 
-    // Batch modify selected to Holiday (nullifying dayMealId)
-    fireEvent.click(screen.getByRole('button', { name: /Mark as Holiday/i }));
+    // Batch modify selected to Holiday via ActionMenu (nullifying dayMealId)
+    fireEvent.click(within(batchBar).getByRole('button', { name: /Open options menu/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Mark As Holiday/i }));
     expect(screen.getByTestId('batch-action-confirm-box')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Confirm Holiday/i }));
 
@@ -638,15 +640,16 @@ describe('SelectionStatus Admin Page', () => {
     });
   });
 
-  it('activates week menu schedule from within the manage weekMenuSchedule modal and auto-submits presets', async () => {
+  it('activates week menu schedule from Menu 2 in manage mode and auto-submits presets', async () => {
     renderComponent();
 
-    // Open manage selections modal
+    // Switch to inline manage selections mode
     fireEvent.click(screen.getByTestId('manage-selections-btn'));
-    expect(screen.getByRole('heading', { name: 'Manage Selections' })).toBeInTheDocument();
-    expect(screen.getByText(/Manage selections for week/i)).toBeInTheDocument();
+    expect(screen.getByTestId('manage-selections-view')).toBeInTheDocument();
 
-    const activateBtn = screen.getByRole('button', { name: /Activate Schedule/i });
+    const activateBtn = screen.getByTestId('activate-schedule-btn');
+    expect(activateBtn).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Activate Schedule/i })).toHaveLength(1);
     expect(activateBtn).toBeInTheDocument();
 
     fireEvent.click(activateBtn);
@@ -677,12 +680,11 @@ describe('SelectionStatus Admin Page', () => {
     expect(manualSelectBtn).toHaveClass('rounded-r-xl', 'rounded-l-none');
   });
 
-  it('allows changing fulfillment status in manage selections modal and excludes weekend chips', async () => {
+  it('allows changing fulfillment status in inline manage selections view and excludes weekend chips', async () => {
     renderComponent();
 
     fireEvent.click(screen.getByTestId('manage-selections-btn'));
-    expect(screen.getByRole('heading', { name: 'Manage Selections' })).toBeInTheDocument();
-    expect(screen.getByText(/Manage selections for week/i)).toBeInTheDocument();
+    expect(screen.getByTestId('manage-selections-view')).toBeInTheDocument();
     expect(screen.getByTestId('filters')).toBeInTheDocument();
 
     // Verify weekend chips are not rendered
@@ -697,8 +699,10 @@ describe('SelectionStatus Admin Page', () => {
     fireEvent.click(mondayBoxes[1]);
     fireEvent.click(tuesdayBoxes[1]);
 
-    // Mark as Fulfilled
-    fireEvent.click(screen.getByRole('button', { name: /Mark Fulfilled/i }));
+    // Mark as Fulfilled via ActionMenu
+    const batchBar = screen.getByTestId('manage-selections-batch-bar');
+    fireEvent.click(within(batchBar).getByRole('button', { name: /Open options menu/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Mark Fulfilled/i }));
     expect(screen.getByTestId('batch-action-confirm-box')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Confirm Fulfilled/i }));
 
@@ -710,5 +714,73 @@ describe('SelectionStatus Admin Page', () => {
         }),
       );
     });
+  });
+
+  it('toggles between Menu 1 (overview) and Menu 2 (manage) with rounded icon buttons and back arrow navigation', () => {
+    renderComponent();
+
+    const menu1 = screen.getByTestId('selection-status-menu-1');
+    const lockBtn = within(menu1).getByTestId('toggle-schedule-status-btn');
+    const pencilBtn = within(menu1).getByTestId('manage-selections-btn');
+
+    expect(lockBtn).toHaveClass('!rounded-full');
+    expect(lockBtn).toHaveAttribute('aria-label', 'Close Selection');
+    expect(pencilBtn).toHaveClass('!rounded-full');
+    expect(screen.getAllByText('Pending Users').length).toBeGreaterThan(0);
+
+    // Clicking pencil enters manage mode and swaps Menu 1 for Menu 2
+    fireEvent.click(pencilBtn);
+
+    expect(screen.queryByTestId('selection-status-menu-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('manage-selections-view')).toBeInTheDocument();
+    expect(screen.queryByText('Yet to submit choices')).not.toBeInTheDocument();
+
+    const menu2 = screen.getByTestId('selection-status-menu-2');
+    const backBtn = within(menu2).getByTestId('back-to-overview-btn');
+    const activateBtn = within(menu2).getByTestId('activate-schedule-btn');
+    expect(backBtn).toHaveClass('!rounded-full');
+    expect(activateBtn).toHaveClass('!rounded-full');
+
+    // Clicking left arrow returns to overview mode and Menu 1
+    fireEvent.click(backBtn);
+
+    expect(screen.queryByTestId('manage-selections-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('selection-status-menu-1')).toBeInTheDocument();
+    expect(screen.getByText('Yet to submit choices')).toBeInTheDocument();
+  });
+
+  it('switches Menu 1 lock icon to Unlock when closed, and renders Schedule Menu icon in both menus when unscheduled', () => {
+    // 1) Closed schedule -> Unlock button ("Reopen Selection")
+    (useWeekScheduleQuery as jest.Mock).mockReturnValue({
+      data: { ...sampleSchedule, status: 'CLOSED' },
+      isLoading: false,
+      isFetching: false,
+      refetch: jest.fn(),
+    });
+
+    const { unmount } = renderComponent();
+    expect(screen.getByTestId('toggle-schedule-status-btn')).toHaveAttribute(
+      'aria-label',
+      'Reopen Selection',
+    );
+    unmount();
+
+    // 2) Unscheduled week -> Schedule Menu icon button in both Menu 1 and Menu 2
+    (useWeekScheduleQuery as jest.Mock).mockReturnValue({
+      data: null,
+      isLoading: false,
+      isFetching: false,
+      refetch: jest.fn(),
+    });
+
+    renderComponent();
+    const menu1ScheduleBtn = screen.getByTestId('schedule-menu-btn');
+    expect(menu1ScheduleBtn).toHaveClass('!rounded-full');
+    expect(screen.queryByTestId('toggle-schedule-status-btn')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('manage-selections-btn'));
+    const menu2ScheduleBtn = screen.getByTestId('manage-schedule-menu-btn');
+    expect(menu2ScheduleBtn).toHaveClass('!rounded-full');
+    expect(screen.queryByTestId('activate-schedule-btn')).not.toBeInTheDocument();
   });
 });

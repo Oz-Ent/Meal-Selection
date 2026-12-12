@@ -1,10 +1,11 @@
 ﻿import { useState, useEffect, useRef, useCallback } from 'react';
-import { Settings2, Smartphone, Download, RefreshCw } from 'lucide-react';
-import { Card } from '../../../components/Card/Card';
+import { Smartphone, Download, RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import Checkbox from '../../../components/Checkbox/Checkbox';
 import SelectDropdown, { type SelectOption } from '../../../components/Dropdown/SelectDropdown';
 import Badge from '../../../components/Badge/Badge';
 import Button from '../../../components/Button/Button';
+import NavBar from '../../../components/NavBar/NavBar';
 import { useTheme } from '../../../hooks/useTheme';
 import type { Theme } from '../../../context/themeContext';
 import { useUserPreferencesQuery, usePatchUserPreferencesMutation } from '../../../api/useApiQueries';
@@ -12,6 +13,7 @@ import { usePushNotifications } from '../../../hooks/usePushNotifications';
 import { usePwaInstall } from '../../../hooks/usePwaInstall';
 import PwaInstallModal from '../../../components/PwaInstallModal/PwaInstallModal';
 import type { PatchUserPreferencesRequest } from '../../../api/Services/UserServices';
+import { useAccountContext } from '../accountContextStore';
 
 const themeOptions: SelectOption<Theme>[] = [
   {
@@ -29,9 +31,12 @@ const themeOptions: SelectOption<Theme>[] = [
 ];
 
 export default function UserPreferencesCard() {
+  const navigate = useNavigate();
+  const accountCtx = useAccountContext();
   const { theme: localTheme, setTheme: setLocalTheme } = useTheme();
   const { data: serverPreferences } = useUserPreferencesQuery();
   const patchPreferencesMutation = usePatchUserPreferencesMutation();
+  const resolvedServerPreferences = serverPreferences ?? accountCtx?.profile?.preferences;
 
   const {
     isSupported: isPushSupported,
@@ -63,19 +68,19 @@ export default function UserPreferencesCard() {
 
   // Sync initial server preferences once on mount
   useEffect(() => {
-    if (serverPreferences && !hasLoadedInitialServerPreferencesRef.current) {
+    if (resolvedServerPreferences && !hasLoadedInitialServerPreferencesRef.current) {
       hasLoadedInitialServerPreferencesRef.current = true;
-      if (serverPreferences.autoSubmitPreset !== undefined && serverPreferences.autoSubmitPreset !== null) {
-        setAutoSubmit(Boolean(serverPreferences.autoSubmitPreset));
+      if (resolvedServerPreferences.autoSubmitPreset !== undefined && resolvedServerPreferences.autoSubmitPreset !== null) {
+        setAutoSubmit(Boolean(resolvedServerPreferences.autoSubmitPreset));
       }
-      if (serverPreferences.emailNotifications !== undefined && serverPreferences.emailNotifications !== null) {
-        setEmailNotifications(Boolean(serverPreferences.emailNotifications));
+      if (resolvedServerPreferences.emailNotifications !== undefined && resolvedServerPreferences.emailNotifications !== null) {
+        setEmailNotifications(Boolean(resolvedServerPreferences.emailNotifications));
       }
-      if (serverPreferences.pushNotifications !== undefined && serverPreferences.pushNotifications !== null) {
-        setPushNotifications(Boolean(serverPreferences.pushNotifications));
+      if (resolvedServerPreferences.pushNotifications !== undefined && resolvedServerPreferences.pushNotifications !== null) {
+        setPushNotifications(Boolean(resolvedServerPreferences.pushNotifications));
       }
     }
-  }, [serverPreferences]);
+  }, [resolvedServerPreferences]);
 
   // Keep selectedTheme aligned with local theme context
   useEffect(() => {
@@ -164,15 +169,19 @@ export default function UserPreferencesCard() {
   };
 
   return (
-    <>
-      <Card
-        header={{
-          title: 'App Preferences',
-          subtitle: 'Manage your theme, notifications, and automated meal selection',
-          icon: <Settings2 size={18} />,
-        }}
-      >
-        <div className="flex flex-col gap-5 py-2 px-2">
+    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col bg-app-bg pb-12 text-text-primary font-sans">
+      <NavBar
+        title="Settings"
+        backUrl="/account"
+        onBackClick={() => navigate('/account')}
+      />
+
+      <div className="flex flex-1 flex-col gap-4 px-4 sm:px-6 py-6">
+        <p className="text-xs sm:text-sm text-text-secondary">
+          Manage your theme, notifications, and automated meal selection.
+        </p>
+
+        <section className="flex flex-1 flex-col gap-5 rounded-2xl border border-border bg-surface p-4 sm:p-6 shadow-2xs">
           {/* Theme Selection */}
           <div className="flex flex-row sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-col">
@@ -287,17 +296,16 @@ export default function UserPreferencesCard() {
           </div>
 
           {/* PWA App Installation Section */}
-          
-        { !isInstalled && (
+          {!isInstalled && (
             <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
               <div className="flex flex-col min-w-0 flex-1">
-                  <span className="text-sm font-semibold text-text-primary">Install Application</span>
-              <span className="text-xs text-text-secondary leading-relaxed mt-0.5">
-                Install Edziban on your device for one-click access
-              </span>
-            </div>
+                <span className="text-sm font-semibold text-text-primary">Install Application</span>
+                <span className="text-xs text-text-secondary leading-relaxed mt-0.5">
+                  Install Edziban on your device for one-click access
+                </span>
+              </div>
 
-            <Button
+              <Button
                 size="sm"
                 variant="outline"
                 onClick={() => void promptInstall()}
@@ -306,15 +314,16 @@ export default function UserPreferencesCard() {
                 <Download size={14} className="mr-1.5" />
                 Install
               </Button>
-          </div>)}
-        </div>
-      </Card>
+            </div>
+          )}
+        </section>
+      </div>
 
       <PwaInstallModal
         isOpen={isGuideOpen}
         onClose={closeGuide}
         browserInfo={browserInfo}
       />
-    </>
+    </main>
   );
 }

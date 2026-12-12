@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Recaps, RecapCard } from './Recaps';
+import { RecapsHub } from './RecapsHub';
 import type { RecapSlideCard, TasteProfileRecapResponse } from '../../api/Services/TasteProfileServices';
 
 jest.mock('../../components/BottomNavbar/BottomNavbar', () => ({
@@ -15,6 +16,7 @@ beforeAll(() => {
 let mockRecapData: TasteProfileRecapResponse | undefined = undefined;
 let mockRecapLoading = false;
 let mockRecapError = false;
+let lastRequestedRecapYear: number | undefined = undefined;
 
 jest.mock('../../api/useApiQueries', () => ({
   useMealsQuery: () => ({
@@ -32,11 +34,14 @@ jest.mock('../../api/useApiQueries', () => ({
     },
   }),
   useYearMealHistoryQuery: () => ({ data: undefined, isLoading: false, isError: false }),
-  useTasteProfileRecapQuery: () => ({
-    data: mockRecapData,
-    isLoading: mockRecapLoading,
-    isError: mockRecapError,
-  }),
+  useTasteProfileRecapQuery: (params?: { year?: number }) => {
+    lastRequestedRecapYear = params?.year;
+    return {
+      data: mockRecapData,
+      isLoading: mockRecapLoading,
+      isError: mockRecapError,
+    };
+  },
 }));
 
 const sampleRecapResponse: TasteProfileRecapResponse = {
@@ -134,17 +139,31 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
     mockRecapData = sampleRecapResponse;
     mockRecapLoading = false;
     mockRecapError = false;
+    lastRequestedRecapYear = undefined;
   });
 
-  it('renders loading indicator while recap data is fetching', () => {
+  it('renders Preparing wrapped inside the merged intro page while loading, then activates let’s dig in when ready', () => {
     mockRecapLoading = true;
-    render(
+    const { rerender } = render(
       <MemoryRouter>
         <Recaps />
       </MemoryRouter>,
     );
 
-    expect(screen.getByTestId('recap-loading')).toBeInTheDocument();
+    expect(screen.getByTestId('wrapped-scene-intro')).toBeInTheDocument();
+    expect(screen.getByTestId('recap-loading')).toHaveTextContent(/Preparing/i);
+    expect(screen.getByTestId('recap-loading')).toHaveTextContent(/wrapped/i);
+    expect(screen.queryByTestId('intro-dig-in')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cooking up your year/i)).not.toBeInTheDocument();
+
+    mockRecapLoading = false;
+    rerender(
+      <MemoryRouter>
+        <Recaps />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('intro-ready')).toHaveTextContent(/let's dig in/i);
+    expect(screen.getByTestId('intro-dig-in')).toBeInTheDocument();
   });
 
   const renderPage = () =>
@@ -175,7 +194,21 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
     fireEvent.click(screen.getByTestId('wrapped-next'));
 
     expect(stage()).toHaveAttribute('data-scene', 'OVERVIEW');
-    expect(screen.getByTestId('wrapped-scene-overview-guess')).toBeInTheDocument();
+    const overviewGuess = screen.getByTestId('wrapped-scene-overview-guess');
+    expect(overviewGuess).toBeInTheDocument();
+    expect(overviewGuess).toHaveAttribute('data-gradient-colors', '#1D4ED8,#3B82F6,#60A5FA');
+    expect(screen.getByTestId('wrapped-overview-quiz-stack-active-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('wrapped-overview-quiz-stack-counter')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('wrapped-overview-quiz-stack-behind-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('wrapped-quiz-card-holo')).toBeInTheDocument();
+    expect(screen.getByTestId('wrapped-quiz-card-gloss')).toBeInTheDocument();
+
+    const guessButtons = Array.from(
+      overviewGuess.querySelectorAll<HTMLButtonElement>('[data-testid^="wrapped-guess-"]'),
+    );
+    expect(guessButtons).toHaveLength(3);
+    expect(new Set(guessButtons.map((btn) => btn.style.background)).size).toBe(1);
+
     expect(screen.getByTestId('wrapped-guess-142')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('wrapped-guess-142'));
@@ -227,6 +260,7 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
     jest.useFakeTimers();
     try {
       renderPage();
+      expect(screen.getByTestId('wrapped-player')).not.toHaveTextContent(/Edziban Wrapped 2026/i);
       fireEvent.click(screen.getByTestId('wrapped-pause'));
       expect(screen.getByTestId('wrapped-paused')).toBeInTheDocument();
 
@@ -244,12 +278,15 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
     fireEvent.click(screen.getByTestId('recap-progress-segment-4'));
 
     expect(stage()).toHaveAttribute('data-scene', 'TASTE_TWIN');
-    expect(screen.queryByTestId('wrapped-twin-name')).not.toBeInTheDocument();
+    expect(screen.getByTestId('wrapped-scratch-foil')).toBeInTheDocument();
+    expect(screen.getByTestId('wrapped-taste-card')).toHaveAttribute('data-revealed', 'false');
 
     fireEvent.click(screen.getByTestId('wrapped-twin-reveal'));
+    expect(screen.queryByTestId('wrapped-scratch-foil')).not.toBeInTheDocument();
+    expect(screen.getByTestId('wrapped-taste-card')).toHaveAttribute('data-revealed', 'true');
     expect(screen.getByTestId('wrapped-twin-name')).toHaveTextContent('Fritz Adomako');
     expect(screen.getByTestId('wrapped-twin-similarity')).toHaveAttribute('aria-label', '88%');
-    expect(screen.getByText(/Both obsessed with Waakye/i)).toBeInTheDocument();
+    expect(screen.getByText(/Both love Waakye/i)).toBeInTheDocument();
   });
 
   it('ends on a shareable poster and closes back to home', () => {
@@ -264,7 +301,7 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
     expect(poster).toHaveTextContent('Fritz Adomako');
     expect(screen.getByTestId('wrapped-share')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('wrapped-done'));
+    fireEvent.click(screen.getByTestId('wrapped-close'));
     expect(screen.getByText('Home screen')).toBeInTheDocument();
   });
 
@@ -302,7 +339,7 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
       { personality: 'HEALTH_CONSCIOUS', expectedColor: '#dc2626' }, // red
       { personality: 'HEAVY_EATER', expectedColor: '#16a34a' }, // green
       { personality: 'PROTEIN_LOVER', expectedColor: '#16a34a' }, // green
-      { personality: 'COMFORT_SEEKER', expectedColor: '#7c3aed' }, // purple
+      { personality: 'COMFORT_SEEKER', expectedColor: '#0284c7' }, // blue
       { personality: 'BALANCED', expectedColor: '#0284c7' }, // blue
     ];
 
@@ -493,5 +530,32 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId('recap-empty-state')).toBeInTheDocument();
+  });
+
+  it('renders central RecapsHub with only the 2026 card, navigates to 2026 recap, and closes back to hub', () => {
+    render(
+      <MemoryRouter initialEntries={['/account/recaps']}>
+        <Routes>
+          <Route path="/account" element={<p>Account Home</p>} />
+          <Route path="/account/recaps" element={<RecapsHub />} />
+          <Route path="/account/recaps/:year" element={<Recaps backUrl="/account/recaps" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Recaps' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Your Yearly Recaps' })).toBeInTheDocument();
+    const card2026 = screen.getByTestId('recap-year-card-2026');
+    expect(card2026).toBeInTheDocument();
+    expect(screen.queryByTestId('recap-year-card-2025')).not.toBeInTheDocument();
+
+    // Open 2026 recap
+    fireEvent.click(card2026);
+    expect(screen.getByTestId('wrapped-player')).toBeInTheDocument();
+    expect(lastRequestedRecapYear).toBe(2026);
+
+    // Close returns to central RecapsHub
+    fireEvent.click(screen.getByTestId('wrapped-close'));
+    expect(screen.getByTestId('recap-year-card-2026')).toBeInTheDocument();
   });
 });

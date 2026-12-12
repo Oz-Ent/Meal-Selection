@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { INSIGHT_PALETTES } from '../palettes';
-import { Kicker, Rise, SceneShell } from '../primitives';
+import { Kicker, Rise, SceneBody, SceneShell } from '../primitives';
 import { MealPhoto } from '../MealPhoto';
 import { buzz } from '../hooks';
 import { formatDay } from '../history';
@@ -23,6 +23,7 @@ export function PlateWallScene({ summary }: InsightSceneProps) {
 
   return (
     <SceneShell palette={palette} testId="wrapped-scene-plate-wall">
+      <SceneBody>
       <Kicker color={palette.accent}>Your year in plates</Kicker>
       <Rise delay={100} as="h2" className="wr-display text-[9vw] leading-none sm:text-4xl">
         {formatCount(history.tallies.length)} different dishes
@@ -86,13 +87,13 @@ export function PlateWallScene({ summary }: InsightSceneProps) {
           <div
             key={selected.key}
             data-testid="wrapped-wall-detail"
-            className="wr-pop flex items-center gap-3 rounded-2xl p-3 text-left shadow-lg"
+            className="wr-pop flex items-center gap-3 rounded-2xl p-3 text-left text-[#2A1606] shadow-lg"
             style={{ background: '#FFFFFF' }}
           >
             <MealPhoto meal={selected.meal} size={52} shadow={false} />
             <div className="min-w-0">
               <p className="truncate text-sm font-black">{selected.meal.name}</p>
-              <p className="text-xs font-semibold" style={{ color: palette.muted }}>
+              <p className="text-xs font-semibold text-[#2A1606]/65">
                 {selected.count}× · first on {formatDay(selected.first)}
                 {selected.count > 1 ? ` · last on ${formatDay(selected.last)}` : ''}
               </p>
@@ -109,6 +110,7 @@ export function PlateWallScene({ summary }: InsightSceneProps) {
           </Rise>
         )}
       </div>
+      </SceneBody>
     </SceneShell>
   );
 }
