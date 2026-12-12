@@ -15,37 +15,48 @@ import { RouteSuspense } from './RouteSuspense';
 
 const withSuspense = (element: ReactNode) => <RouteSuspense>{element}</RouteSuspense>;
 
+type LazyComponent = Parameters<typeof lazy>[0] extends () => Promise<{ default: infer C }>
+  ? C
+  : never;
+
+function lazyNamed<
+  TKey extends string,
+  TComponent extends LazyComponent,
+>(loader: () => Promise<{ [K in TKey]: TComponent }>, key: TKey) {
+  return lazy(async () => ({ default: (await loader())[key] }));
+}
+
 const SelectMealPage = lazy(() => import('../pages/SelectMeal/SelectMeal'));
-const Activities = lazy(() => import('../pages/Admin/Activities').then((m) => ({ default: m.Activities })));
-const Menu = lazy(() => import('../pages/Admin/Menu/Menu').then((m) => ({ default: m.Menu })));
-const AddMenu = lazy(() => import('../pages/Admin/Menu/AddMenu').then((m) => ({ default: m.AddMenu })));
-const EditMenu = lazy(() => import('../pages/Admin/Menu/EditMenu').then((m) => ({ default: m.EditMenu })));
-const Meal = lazy(() => import('../pages/Admin/Meal/Meal').then((m) => ({ default: m.Meal })));
-const EditMeal = lazy(() => import('../pages/Admin/Meal/EditMeal').then((m) => ({ default: m.EditMeal })));
+const Activities = lazyNamed(() => import('../pages/Admin/Activities'), 'Activities');
+const Menu = lazyNamed(() => import('../pages/Admin/Menu/Menu'), 'Menu');
+const AddMenu = lazyNamed(() => import('../pages/Admin/Menu/AddMenu'), 'AddMenu');
+const EditMenu = lazyNamed(() => import('../pages/Admin/Menu/EditMenu'), 'EditMenu');
+const Meal = lazyNamed(() => import('../pages/Admin/Meal/Meal'), 'Meal');
+const EditMeal = lazyNamed(() => import('../pages/Admin/Meal/EditMeal'), 'EditMeal');
 const Signup = lazy(() => import('../pages/Auth/Signup/Signup'));
-const ForgotPassword = lazy(() => import('../pages/Auth/ForgotPassword/ForgotPassword').then((m) => ({ default: m.ForgotPassword })));
-const ResetEmail = lazy(() => import('../pages/Auth/ForgotPassword/ResetEmail/ResetEmail').then((m) => ({ default: m.ResetEmail })));
-const OtpVerification = lazy(() => import('../pages/Auth/ForgotPassword/OtpVerification/OtpVerification').then((m) => ({ default: m.OtpVerification })));
-const ResetPassword = lazy(() => import('../pages/Auth/ForgotPassword/ResetPassword/ResetPassword').then((m) => ({ default: m.ResetPassword })));
-const ResetSuccess = lazy(() => import('../pages/Auth/ForgotPassword/ResetSuccess/ResetSuccess').then((m) => ({ default: m.ResetSuccess })));
-const SelectionActivity = lazy(() => import('../pages/Admin/SelectionActivity/SelectionActivity').then((m) => ({ default: m.SelectionActivity })));
-const PresetMeals = lazy(() => import('../pages/Preset/PresetMeals').then((m) => ({ default: m.PresetMeals })));
-const PresetBuilder = lazy(() => import('../pages/Preset/PresetBuilder').then((m) => ({ default: m.PresetBuilder })));
-const PresetDetail = lazy(() => import('../pages/Preset/PresetDetail').then((m) => ({ default: m.PresetDetail })));
-const MarkHolidays = lazy(() => import('../pages/Admin/Holidays/MarkHolidays').then((m) => ({ default: m.MarkHolidays })));
-const SelectionStatus = lazy(() => import('../pages/Admin/SelectionStatus/SelectionStatus').then((m) => ({ default: m.SelectionStatus })));
-const ManageSelectionsPage = lazy(() => import('../pages/Admin/SelectionStatus/ManageSelectionsPage').then((m) => ({ default: m.ManageSelectionsPage })));
-const UserManagement = lazy(() => import('../pages/Admin/UserManagement/UserManagement').then((m) => ({ default: m.UserManagement })));
-const Budgets = lazy(() => import('../pages/Admin/Budgets/Budgets').then((m) => ({ default: m.Budgets })));
-const Analytics = lazy(() => import('../pages/Admin/Analytics/Analytics').then((m) => ({ default: m.Analytics })));
-const Account = lazy(() => import('../pages/Account/Account').then((m) => ({ default: m.Account })));
-const AccountLayout = lazy(() => import('../pages/Account/AccountContext').then((m) => ({ default: m.AccountLayout })));
-const History = lazy(() => import('../pages/History/History').then((m) => ({ default: m.History })));
-const Recaps = lazy(() => import('../pages/Recaps/Recaps').then((m) => ({ default: m.Recaps })));
-const RecapsHub = lazy(() => import('../pages/Recaps/RecapsHub').then((m) => ({ default: m.RecapsHub })));
+const ForgotPassword = lazyNamed(() => import('../pages/Auth/ForgotPassword/ForgotPassword'), 'ForgotPassword');
+const ResetEmail = lazyNamed(() => import('../pages/Auth/ForgotPassword/ResetEmail/ResetEmail'), 'ResetEmail');
+const OtpVerification = lazyNamed(() => import('../pages/Auth/ForgotPassword/OtpVerification/OtpVerification'), 'OtpVerification');
+const ResetPassword = lazyNamed(() => import('../pages/Auth/ForgotPassword/ResetPassword/ResetPassword'), 'ResetPassword');
+const ResetSuccess = lazyNamed(() => import('../pages/Auth/ForgotPassword/ResetSuccess/ResetSuccess'), 'ResetSuccess');
+const SelectionActivity = lazyNamed(() => import('../pages/Admin/SelectionActivity/SelectionActivity'), 'SelectionActivity');
+const PresetMeals = lazyNamed(() => import('../pages/Preset/PresetMeals'), 'PresetMeals');
+const PresetBuilder = lazyNamed(() => import('../pages/Preset/PresetBuilder'), 'PresetBuilder');
+const PresetDetail = lazyNamed(() => import('../pages/Preset/PresetDetail'), 'PresetDetail');
+const MarkHolidays = lazyNamed(() => import('../pages/Admin/Holidays/MarkHolidays'), 'MarkHolidays');
+const SelectionStatus = lazyNamed(() => import('../pages/Admin/SelectionStatus/SelectionStatus'), 'SelectionStatus');
+const ManageSelectionsPage = lazyNamed(() => import('../pages/Admin/SelectionStatus/ManageSelectionsPage'), 'ManageSelectionsPage');
+const UserManagement = lazyNamed(() => import('../pages/Admin/UserManagement/UserManagement'), 'UserManagement');
+const Budgets = lazyNamed(() => import('../pages/Admin/Budgets/Budgets'), 'Budgets');
+const Analytics = lazyNamed(() => import('../pages/Admin/Analytics/Analytics'), 'Analytics');
+const Account = lazyNamed(() => import('../pages/Account/Account'), 'Account');
+const AccountLayout = lazyNamed(() => import('../pages/Account/AccountContext'), 'AccountLayout');
+const History = lazyNamed(() => import('../pages/History/History'), 'History');
+const Recaps = lazyNamed(() => import('../pages/Recaps/Recaps'), 'Recaps');
+const RecapsHub = lazyNamed(() => import('../pages/Recaps/RecapsHub'), 'RecapsHub');
 const AccountProfileCard = lazy(() => import('../pages/Account/components/AccountProfileCard'));
-const AccountPreferencesCard = lazy(() => import('../pages/Account/components/AccountPreferencesCard').then((m) => ({ default: m.AccountPreferencesCard })));
-const AccountSecurityCard = lazy(() => import('../pages/Account/components/AccountSecurityCard').then((m) => ({ default: m.AccountSecurityCard })));
+const AccountPreferencesCard = lazyNamed(() => import('../pages/Account/components/AccountPreferencesCard'), 'AccountPreferencesCard');
+const AccountSecurityCard = lazyNamed(() => import('../pages/Account/components/AccountSecurityCard'), 'AccountSecurityCard');
 const UserPreferencesCard = lazy(() => import('../pages/Account/components/UserPreferencesCard'));
 
 const defaultStartingIndex = globalActiveDayIndex >= 0 ? globalActiveDayIndex : undefined;

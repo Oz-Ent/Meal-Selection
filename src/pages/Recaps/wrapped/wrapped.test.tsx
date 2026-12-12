@@ -17,6 +17,8 @@ import { getSceneConfig, isOverviewGuessable } from './scenes/sceneConfig';
 import {
   DEFAULT_RECAP_MUSIC_URL,
   PERSONALITY_MUSIC_URLS,
+  isRecapAudioUnavailable,
+  resetRecapAudioCache,
   resolveRecapMusicUrl,
 } from './personalityMusic';
 import {
@@ -991,5 +993,71 @@ describe('history scenes', () => {
     }
 
     expect(getSceneConfig({ kind: 'intro', id: 'intro' }).duration).toBe(8000);
+  });
+
+  it('does not crash or retry playback when a music link fails with NotSupportedError or media error', async () => {
+    resetRecapAudioCache();
+    expect(isRecapAudioUnavailable('https://cdn.test/missing.mp3')).toBe(false);
+
+    const notSupportedErr = new Error('The media resource indicated by the src attribute was not suitable.');
+    notSupportedErr.name = 'NotSupportedError';
+    const playMock = jest.fn().mockRejectedValue(notSupportedErr);
+    const listeners = new Map<string, () => void>();
+    const OriginalAudio = window.Audio;
+
+    class FailingAudio {
+      src: string;
+      loop = false;
+      preload = '';
+      volume = 1;
+      paused = true;
+      error: { code: number } | null = null;
+      constructor(src: string) {
+        this.src = src;
+      }
+      addEventListener = (event: string, cb: () => void) => {
+        listeners.set(event, cb);
+      };
+      removeEventListener = (event: string) => {
+        listeners.delete(event);
+      };
+      play = () => playMock();
+      pause = jest.fn();
+      removeAttribute = jest.fn();
+    }
+
+    window.Audio = FailingAudio as unknown as typeof Audio;
+    try {
+      const { unmount } = render(
+        <WrappedPlayer
+          cards={DEMO_RECAP.cards}
+          year={2026}
+          userName="Kwame Mensah"
+          musicUrl="https://cdn.test/missing.mp3"
+          onClose={jest.fn()}
+          autoAdvance={false}
+        />,
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(playMock).toHaveBeenCalledTimes(1);
+
+      // Tapping after a failed media source should navigate normally without re-triggering play()
+      fireEvent.click(screen.getByTestId('wrapped-next'));
+      fireEvent.pointerDown(window);
+      expect(playMock).toHaveBeenCalledTimes(1);
+
+      // Triggering a late media error listener should also be safe
+      act(() => {
+        listeners.get('error')?.();
+      });
+
+      expect(screen.getByTestId('wrapped-player')).toBeInTheDocument();
+      unmount();
+    } finally {
+      window.Audio = OriginalAudio;
+    }
   });
 });
