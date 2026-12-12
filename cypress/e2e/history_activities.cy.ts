@@ -1,11 +1,17 @@
 describe('History & Activities Integration Tests', () => {
   const mockUser = {
-    id: 1,
-    name: 'Kofi Mensah',
-    email: 'kofi@example.com',
-    referenceEmail: 'kofi@company.com',
-    roleId: 2,
-    roleName: 'user',
+    user: {
+      id: 1,
+      name: 'Kofi Mensah',
+      email: 'kofi@example.com',
+      referenceEmail: 'kofi@company.com',
+      roleId: 2,
+      roleName: 'user',
+    },
+    availability: {
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+    },
   };
 
   beforeEach(() => {
@@ -18,14 +24,24 @@ describe('History & Activities Integration Tests', () => {
     window.localStorage.setItem('refreshToken', 'mock-refresh-xyz');
     window.localStorage.setItem('user', JSON.stringify(mockUser));
 
+    // Mock auth refresh so ProtectedRoute does not wait on remote API
+    cy.intercept('POST', '**/auth/refresh**', {
+      statusCode: 200,
+      body: {
+        accessToken: 'mock-token-xyz',
+        refreshToken: 'mock-refresh-xyz',
+        user: mockUser.user,
+      },
+    }).as('refreshToken');
+
     // Mock weekly selections history
     cy.intercept('GET', '**/meal-selections/user/**', {
       statusCode: 200,
       body: [],
     }).as('getUserHistory');
 
-    // Mock active menu schedule
-    cy.intercept('GET', '**/menu-schedule/week/**', {
+    // Mock active week menu schedule
+    cy.intercept('GET', '**/week-menu-schedules/**', {
       statusCode: 200,
       body: {
         id: 1,
