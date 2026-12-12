@@ -1,5 +1,11 @@
+import type { ReactNode } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { AccountSecurityCard } from './AccountSecurityCard';
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <MemoryRouter>{children}</MemoryRouter>
+);
 
 const mockMutateAsync = jest.fn();
 
@@ -16,8 +22,10 @@ describe('AccountSecurityCard Component', () => {
   });
 
   it('renders password input fields and headers', () => {
-    render(<AccountSecurityCard />);
+    render(<AccountSecurityCard />, { wrapper });
 
+    expect(screen.getByRole('heading', { name: 'Account Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
     expect(screen.getByText('Security & Password')).toBeInTheDocument();
     expect(screen.getByLabelText('Current Password')).toBeInTheDocument();
     expect(screen.getByLabelText('New Password')).toBeInTheDocument();
@@ -26,13 +34,13 @@ describe('AccountSecurityCard Component', () => {
   });
 
   it('disables submit button when required password fields are empty', () => {
-    render(<AccountSecurityCard />);
+    render(<AccountSecurityCard />, { wrapper });
 
     expect(screen.getByRole('button', { name: 'Change Password' })).toBeDisabled();
   });
 
   it('shows error if new password is too short', () => {
-    render(<AccountSecurityCard />);
+    render(<AccountSecurityCard />, { wrapper });
 
     fireEvent.change(screen.getByLabelText('Current Password'), { target: { value: 'oldPass123' } });
     fireEvent.change(screen.getByLabelText('New Password'), { target: { value: '123' } });
@@ -43,7 +51,7 @@ describe('AccountSecurityCard Component', () => {
   });
 
   it('shows error if passwords do not match', () => {
-    render(<AccountSecurityCard />);
+    render(<AccountSecurityCard />, { wrapper });
 
     fireEvent.change(screen.getByLabelText('Current Password'), { target: { value: 'oldPass123' } });
     fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newPass123' } });
@@ -54,7 +62,7 @@ describe('AccountSecurityCard Component', () => {
   });
 
   it('toggles password visibility for inputs', () => {
-    render(<AccountSecurityCard />);
+    render(<AccountSecurityCard />, { wrapper });
 
     const currentInput = screen.getByLabelText('Current Password');
     expect(currentInput).toHaveAttribute('type', 'password');
@@ -67,7 +75,7 @@ describe('AccountSecurityCard Component', () => {
   it('submits change password successfully', async () => {
     mockMutateAsync.mockResolvedValue({ message: 'Password changed successfully!' });
 
-    render(<AccountSecurityCard />);
+    render(<AccountSecurityCard />, { wrapper });
 
     fireEvent.change(screen.getByLabelText('Current Password'), { target: { value: 'oldPass123' } });
     fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newSecretPass' } });

@@ -366,11 +366,11 @@ export function MarkHolidays() {
           </div>
 
           {/* Actions */}
-          <div className="flex items-center gap-2">
+          <div className="fixed bottom-6 right-6 z-20">
             <Button
               variant="secondary"
-              icon={<Plus size={16} />}
-              label="Mark Company Holiday"
+              icon={<Plus size={18} />}
+              label="Holiday"
               onClick={openAddCompanyModal}
             />
           </div>
@@ -485,7 +485,7 @@ export function MarkHolidays() {
                             </span>
                           </p>
                           <p className="text-[11px] text-text-secondary mt-1">
-                            Selection for this day automatically defaults to Holiday and locks menu meals.
+                            Selection for this day automatically locked.
                           </p>
                         </div>
 
@@ -509,7 +509,7 @@ export function MarkHolidays() {
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
-                    <span>Statutory & Global Public Holidays (Ghana)</span>
+                    <span>Statutory & Public Holidays</span>
                   </h2>
                   <span className="text-[11px] text-text-muted">
                     {displayedPublicHolidays.length} {filterScope === 'upcoming' ? 'upcoming' : 'official'} {displayedPublicHolidays.length === 1 ? 'day' : 'days'}
@@ -535,9 +535,6 @@ export function MarkHolidays() {
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {displayedPublicHolidays.map((item, idx) => {
-                      const effectiveDate = item.adjustedDate || item.date;
-                      const isPast = effectiveDate < todayStr;
-                      const isToday = effectiveDate === todayStr;
                       const isIgnored = Boolean(item.isIgnored);
                       const isAdjusted = Boolean(item.adjustedDate && item.adjustedDate !== item.date);
 

@@ -179,6 +179,7 @@ describe('UserActivities Banner and Page Component', () => {
     );
 
     expect(screen.getByText('Time To Plan Your Week!!')).toBeInTheDocument();
+    expect(screen.getByTestId('plan-week-wrapper')).toHaveClass('px-4', 'py-2', 'sm:px-6');
     expect(
       screen.getByText('Choose your meals for the upcoming week before the window closes.')
     ).toBeInTheDocument();

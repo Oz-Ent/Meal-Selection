@@ -1,73 +1,69 @@
+import { YearPhysicsDigits } from '../../components/YearPhysicsDigits';
 import { INTRO_PALETTE } from '../palettes';
-import { Plate } from '../Plate';
-import { Kicker, Rise, SceneShell } from '../primitives';
+import { Rise, SceneBody, SceneShell } from '../primitives';
 import type { WrappedSummary } from '../wrappedData';
 
-export function IntroScene({ summary }: { summary: WrappedSummary }) {
+export function IntroScene({
+  summary,
+  preparing = false,
+}: {
+  summary: WrappedSummary;
+  preparing?: boolean;
+}) {
   const palette = INTRO_PALETTE;
-  const yearText = `${summary.year} `.repeat(8);
 
   return (
-    <SceneShell palette={palette} testId="wrapped-scene-intro">
-      {/* Giant year marquee behind everything */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-0 flex -rotate-12 scale-125 flex-col justify-center gap-2 opacity-[0.13]"
-      >
-        {[0, 1, 2, 3, 4].map((row) => (
-          <div key={row} className="whitespace-nowrap">
-            <div
-              className={`wr-display wr-outline inline-block text-[22vh] ${row % 2 === 0 ? 'wr-marquee-left' : 'wr-marquee-right'}`}
-              style={{ WebkitTextStroke: `2px ${palette.accent}` }}
+    <SceneShell palette={palette} gradientActive={false} testId="wrapped-scene-intro">
+      {/* Background physics layer: 2 0 2 6 SVG digits with gravity, tilt & shake */}
+      <YearPhysicsDigits year={summary.year} />
+
+      {/* Higher z-index foreground layer so text never interferes with digit collisions */}
+      <SceneBody className="pointer-events-none relative z-20">
+        <div
+          data-testid={preparing ? 'recap-loading' : 'intro-ready'}
+          role={preparing ? 'status' : undefined}
+          className="flex flex-col items-center rounded-3xl h-full px-6 py-6"
+        >
+          {preparing ? (
+            <>
+              <h1 className="wr-display max-w-md text-[11vw] leading-[0.95] drop-shadow-[0_6px_24px_rgba(0,0,0,0.8)] sm:text-6xl">
+                Preparing
+                <br />
+                <span className="text-recap-accent">wrapped…</span>
+              </h1>
+              <p className="mt-4 max-w-xs text-xs font-semibold text-recap-secondary sm:text-sm">
+                Warming up your badges, animations and favorite plates
+              </p>
+            </>
+          ) : (
+            <Rise
+              delay={250}
+              as="h1"
+              className="wr-display max-w-md text-[11vw] leading-[0.95] drop-shadow-[0_6px_24px_rgba(0,0,0,0.8)] sm:text-6xl"
             >
-              {yearText}
-              {yearText}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <Kicker color={palette.accent}>Edziban Wrapped</Kicker>
-
-      <div className="relative mb-4 mt-12">
-        <div className="absolute -top-12 left-1/2 flex -translate-x-1/2 gap-4" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className="wr-steam block h-10 w-2 rounded-full"
-              style={{ background: 'rgba(255,255,255,0.55)', animationDelay: `${1.1 + i * 0.45}s` }}
-            />
-          ))}
+              Your recap is ready,
+              <br/>
+              <span className="text-recap-accent">Let's dig in</span>
+            </Rise>
+          )}
         </div>
-        <div className="wr-drop" style={{ animationDelay: '250ms' }}>
-          <div className="wr-float">
-            <Plate size={190} />
-          </div>
-        </div>
-      </div>
+      </SceneBody>
 
-      <Rise delay={900} as="h1" className="wr-display text-[13vw] sm:text-6xl">
-        Your {summary.year}
-        <br />
-        <span style={{ color: palette.accent }}>on a plate.</span>
-      </Rise>
-
-      <Rise
-        delay={1300}
-        as="p"
-        className="mt-4 max-w-xs text-sm font-medium"
-        style={{ color: palette.muted }}
-      >
-        {summary.firstName ? `${summary.firstName}, we` : 'We'} counted every scoop, every spoon,
-        every "one more please". Let's talk about it.
-      </Rise>
-
-      <p
-        className="wr-blink absolute bottom-10 left-0 right-0 text-xs font-bold uppercase tracking-[0.3em]"
-        style={{ color: palette.accent }}
-      >
-        Tap to dig in →
-      </p>
+      {preparing ? (
+        <p
+          data-testid="intro-preparing"
+          className="pointer-events-none absolute bottom-10 left-0 right-0 z-20 text-xs font-bold uppercase tracking-[0.3em] text-recap-muted drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]"
+        >
+          Preparing wrapped…
+        </p>
+      ) : (
+        <p
+          data-testid="intro-dig-in"
+          className="wr-blink pointer-events-none absolute bottom-10 left-0 right-0 z-20 text-xs font-bold uppercase tracking-[0.3em] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]"
+        >
+          Tap to dig in →
+        </p>
+      )}
     </SceneShell>
   );
 }

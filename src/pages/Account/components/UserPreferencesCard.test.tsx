@@ -1,6 +1,12 @@
+import type { ReactNode } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import UserPreferencesCard from './UserPreferencesCard';
 import { useTheme } from '../../../hooks/useTheme';
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <MemoryRouter>{children}</MemoryRouter>
+);
 
 jest.mock('../../../hooks/useTheme', () => ({
   useTheme: jest.fn(),
@@ -73,8 +79,10 @@ describe('UserPreferencesCard Component', () => {
   });
 
   it('renders theme selector and changes theme to system when selected', () => {
-    render(<UserPreferencesCard />);
+    render(<UserPreferencesCard />, { wrapper });
 
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
     expect(screen.getByText('Theme Appearance')).toBeInTheDocument();
     expect(screen.getByText('Light')).toBeInTheDocument();
 
@@ -90,7 +98,7 @@ describe('UserPreferencesCard Component', () => {
   });
 
   it('renders PWA install button and triggers promptInstall on click', () => {
-    render(<UserPreferencesCard />);
+    render(<UserPreferencesCard />, { wrapper });
 
     expect(screen.getByText('Install Application')).toBeInTheDocument();
     const installBtn = screen.getByRole('button', { name: /Install/i });
@@ -101,7 +109,7 @@ describe('UserPreferencesCard Component', () => {
   });
 
   it('displays Subscribed badge for push notifications', () => {
-    render(<UserPreferencesCard />);
+    render(<UserPreferencesCard />, { wrapper });
 
     expect(screen.getByText('Push Notifications')).toBeInTheDocument();
     expect(screen.getByText('Subscribed')).toBeInTheDocument();

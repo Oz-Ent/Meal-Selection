@@ -44,5 +44,18 @@ describe('TitleBar Component', () => {
     expect(refetchAction).toHaveBeenCalledTimes(1);
     expect(refreshBtn.querySelector('.animate-spin')).toBeInTheDocument();
   });
+
+  it('keeps the hidden Install label directly inside the flex container without an extra span wrapper', () => {
+    render(
+      <MemoryRouter>
+        <TitleBar />
+      </MemoryRouter>,
+    );
+    const installBtn = screen.getByRole('button', { name: /install app/i });
+    const installLabel = screen.getByText('Install');
+    expect(installLabel).toHaveClass('hidden', 'sm:inline');
+    expect(installLabel.parentElement).toHaveClass('flex', 'sm:gap-2');
+    expect(installBtn).toContainElement(installLabel);
+  });
 });
 

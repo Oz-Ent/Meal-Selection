@@ -28,14 +28,20 @@ import { PresetBuilder } from '../pages/Preset/PresetBuilder';
 import { PresetDetail } from '../pages/Preset/PresetDetail';
 import { MarkHolidays } from '../pages/Admin/Holidays/MarkHolidays';
 import { SelectionStatus } from '../pages/Admin/SelectionStatus/SelectionStatus';
-import { ManageSelectionsPage } from '../pages/Admin/SelectionStatus/ManageSelectionsModal';
+import { ManageSelectionsPage } from '../pages/Admin/SelectionStatus/ManageSelectionsPage';
 import { UserManagement } from '../pages/Admin/UserManagement/UserManagement';
 import { Budgets } from '../pages/Admin/Budgets/Budgets';
 import { Analytics } from '../pages/Admin/Analytics/Analytics';
 import { Account } from '../pages/Account/Account';
+import { AccountLayout } from '../pages/Account/AccountContext';
 import { History } from '../pages/History/History';
 import { Recaps } from '../pages/Recaps/Recaps';
+import { RecapsHub } from '../pages/Recaps/RecapsHub';
 import { globalActiveDayIndex } from '../utils/dateHelpers';
+import AccountProfileCard from '../pages/Account/components/AccountProfileCard';
+import { AccountPreferencesCard } from '../pages/Account/components/AccountPreferencesCard';
+import { AccountSecurityCard } from '../pages/Account/components/AccountSecurityCard';
+import UserPreferencesCard from '../pages/Account/components/UserPreferencesCard';
 
 const defaultStartingIndex = globalActiveDayIndex >= 0 ? globalActiveDayIndex : undefined;
 
@@ -94,6 +100,10 @@ export const routes = [
         element: <Recaps />,
       },
       {
+        path: 'recaps/:year',
+        element: <Recaps />,
+      },
+      {
         path: 'history',
         element: <History />,
       },
@@ -115,7 +125,37 @@ export const routes = [
       },
       {
         path: 'account',
-        element: <Account />,
+        element: <AccountLayout />,
+        children: [
+          {
+            index: true,
+            element: <Account />,
+          },
+          {
+            path: 'profile',
+            element: <AccountProfileCard />,
+          },
+          {
+            path: 'dietary-preferences',
+            element: <AccountPreferencesCard />,
+          },
+          {
+            path: 'account-settings',
+            element: <AccountSecurityCard />,
+          },
+          {
+            path: 'settings',
+            element: <UserPreferencesCard />,
+          },
+          {
+            path: 'recaps',
+            element: <RecapsHub />,
+          },
+          {
+            path: 'recaps/:year',
+            element: <Recaps backUrl="/account/recaps" />,
+          },
+        ],
       },
       {
         element: (

@@ -1,4 +1,4 @@
-import { ArrowDownToLine, LogOut, RefreshCw, Share, PlusSquare, X } from 'lucide-react';
+import { ArrowDownToLine, LoaderCircle, LogOut, RefreshCw, Share, PlusSquare, X } from 'lucide-react';
 import AppIcon from '../../assets/App Icon.svg';
 import { LogoutConfirmModal } from '../../pages/Account/components/LogoutConfirmModal';
 import { useState, type ReactNode } from 'react';
@@ -127,9 +127,19 @@ export function TitleBar({ isLoading, extraActions, refetchAction, banner }: Tit
                 pending={isPrompting}
                 title="Install Edziban App"
                 aria-label="Install App"
-                icon={<ArrowDownToLine className="h-4 w-4 shrink-0 stroke-[2.2]" />}
-                label={<span className="hidden sm:inline font-semibold">{isPrompting ? 'Installing...' : 'Install'}</span>}
-              />
+                className="p-1.5 sm:px-3 sm:py-1.5"
+              >
+                <span className="flex items-center justify-center sm:gap-2">
+                  {isPrompting ? (
+                    <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-current" />
+                  ) : (
+                    <ArrowDownToLine className="h-4 w-4 shrink-0 stroke-[2.2]" />
+                  )}
+                  <span className="hidden font-semibold sm:inline">
+                    {isPrompting ? 'Installing...' : 'Install'}
+                  </span>
+                </span>
+              </Button>
             )}
 
             {extraActions}

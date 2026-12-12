@@ -1,6 +1,6 @@
 import { useMemo, useState, type PointerEvent } from 'react';
 import { INSIGHT_PALETTES } from '../palettes';
-import { Kicker, Rise, SceneShell } from '../primitives';
+import { Kicker, Rise, SceneBody, SceneShell } from '../primitives';
 import { MealPhoto } from '../MealPhoto';
 import { buzz } from '../hooks';
 import { MONTH_LONG, MONTH_SHORT, formatDay, type HistoryDay } from '../history';
@@ -76,19 +76,15 @@ export function CalendarScene({ summary }: InsightSceneProps) {
 
   return (
     <SceneShell palette={palette} testId="wrapped-scene-calendar">
-      <Kicker color={palette.accent}>Your year, day by day</Kicker>
+      <SceneBody>
+      <Kicker>Your year, day by day</Kicker>
       <Rise delay={100} as="h2" className="wr-display text-[8vw] leading-tight sm:text-4xl">
         {history.longestStreak >= 5
           ? `${history.longestStreak} lunches in a row`
           : `${history.plates} lunches on the calendar`}
       </Rise>
       {history.busiestMonth && (
-        <Rise
-          delay={250}
-          as="p"
-          className="mt-2 max-w-xs text-sm font-semibold"
-          style={{ color: palette.muted }}
-        >
+        <Rise delay={250} as="p" className="mt-2 max-w-xs text-sm font-semibold text-recap-muted">
           {MONTH_LONG[history.busiestMonth.month]} was your hungriest month:{' '}
           {history.busiestMonth.plates} plates.
         </Rise>
@@ -105,10 +101,7 @@ export function CalendarScene({ summary }: InsightSceneProps) {
       >
         {months.map(({ month, cells }, row) => (
           <div key={month} className="flex items-center gap-2 py-[2px]">
-            <span
-              className="w-7 shrink-0 text-left text-[10px] font-bold"
-              style={{ color: palette.muted }}
-            >
+            <span className="w-7 shrink-0 text-left text-[10px] font-bold text-recap-muted">
               {MONTH_SHORT[month]}
             </span>
             <div className="flex flex-1 gap-[2px]">
@@ -131,10 +124,7 @@ export function CalendarScene({ summary }: InsightSceneProps) {
         ))}
       </div>
 
-      <div
-        className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px] font-bold"
-        style={{ color: palette.muted }}
-      >
+      <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px] font-bold text-recap-muted">
         <Legend color={palette.accent} label="Lunch" />
         {history.skipped > 0 && <Legend color="#F43F5E" label="Skipped" />}
         {history.holidays > 0 && <Legend color="#FBBF24" label="Holiday" />}
@@ -162,10 +152,7 @@ export function CalendarScene({ summary }: InsightSceneProps) {
               </span>
             )}
             <div className="min-w-0">
-              <p
-                className="text-[10px] font-extrabold uppercase tracking-widest"
-                style={{ color: palette.accent }}
-              >
+              <p className="text-[10px] font-extrabold uppercase tracking-widest text-recap-accent">
                 {formatDay(current.date)}
               </p>
               <p className="truncate text-sm font-extrabold">
@@ -182,13 +169,13 @@ export function CalendarScene({ summary }: InsightSceneProps) {
           <Rise
             delay={1600}
             as="p"
-            className="wr-blink pt-3 text-xs font-extrabold uppercase tracking-[0.25em]"
-            style={{ color: palette.accent }}
+            className="wr-blink pt-3 text-xs font-extrabold uppercase tracking-[0.25em] text-recap-accent"
           >
             Drag across your year
           </Rise>
         )}
       </div>
+      </SceneBody>
     </SceneShell>
   );
 }

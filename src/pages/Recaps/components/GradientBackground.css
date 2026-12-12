@@ -1,0 +1,55 @@
+@keyframes gb-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: translate3d(0, 6%, 0) scale(0.98, 0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0, 0%, 0) scale(1.04, 1.08);
+  }
+}
+
+@keyframes gb-orb-drift {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translate3d(-3%, 4%, 0) scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(3%, -2%, 0) scale(1.08);
+  }
+}
+
+@keyframes gb-rim-pulse {
+  0%,
+  100% {
+    opacity: 0.68;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.gb-pulse {
+  transform-origin: center bottom;
+  animation: gb-pulse 4.8s ease-in-out infinite;
+}
+
+.gb-orb-drift {
+  transform-origin: center bottom;
+  animation: gb-orb-drift 6.2s ease-in-out infinite;
+}
+
+.gb-rim-pulse {
+  animation: gb-rim-pulse 4.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gb-pulse,
+  .gb-orb-drift,
+  .gb-rim-pulse {
+    animation: none;
+  }
+}
