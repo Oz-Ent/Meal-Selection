@@ -1,5 +1,5 @@
 import { getCategoryPalette } from '../palettes';
-import { Kicker, Rays, Rise, SceneShell } from '../primitives';
+import { Kicker, Rays, Rise, SceneBody, SceneShell } from '../primitives';
 import { readCrown } from '../wrappedData';
 import { MealPhoto } from '../MealPhoto';
 import type { SceneProps } from './types';
@@ -17,55 +17,55 @@ export function OfficeCrownScene({ slide }: SceneProps) {
       : 'You never touched it. Bold. Iconic, even.';
 
   return (
-    <SceneShell
-      palette={palette}
-      testId="wrapped-scene-office-crown"
-      background={`radial-gradient(circle at 50% 40%, #3B2A10 0%, ${palette.bg} 60%)`}
-    >
-      <Rays color={palette.accent} opacity={0.2} size={1100} />
+    <SceneShell palette={palette} gradientActive={false} testId="wrapped-scene-office-crown">
+      {/* ~20% opaque radial highlight behind the featured dish */}
+      <div
+        aria-hidden="true"
+        data-testid="wrapped-crown-radial"
+        className="pointer-events-none absolute inset-0 z-0 "
+        style={{
+          opacity: 0.2,
+          background: `radial-gradient(circle at 50% 42%, ${palette.accent} 0%, transparent 62%)`,
+        }}
+      />
+      <Rays color={palette.accent} opacity={0.05} size={1100} />
 
-      <Kicker color={palette.accent}>The office has spoken</Kicker>
-      <Rise delay={150} as="p" className="text-sm font-semibold" style={{ color: palette.muted }}>
-        The most-ordered meal in the whole building
-      </Rise>
+      <SceneBody>
+        <Kicker>The office has spoken</Kicker>
+        <Rise delay={150} as="p" className="text-sm font-semibold text-recap-muted">
+          The most-ordered meal in the whole building
+        </Rise>
 
-      <div className="relative z-10 mb-4 mt-20">
-        <span className="wr-crown absolute -top-16 left-1/2 z-10 block text-7xl" aria-hidden="true">
-          <span className="block -translate-x-1/2">👑</span>
-        </span>
-        <div
-          className="wr-plate-in rounded-full p-1.5"
-          style={{
-            background: `conic-gradient(${palette.accent}, #FFF3C4, ${palette.accent}, #8A6A2E, ${palette.accent})`,
-            boxShadow: `0 0 70px ${palette.accent}99`,
-          }}
-        >
-          <MealPhoto
-            meal={{ id: crown?.mealId, name: mealName, imageUrl: crown?.imageUrl }}
-            size={176}
-            testId="wrapped-crown-photo"
-          />
+        <div className="relative z-10 mb-4 mt-8">
+          <div
+            className="wr-plate-in rounded-full p-1.5"
+            style={{
+              background: `conic-gradient(${palette.accent}, #FFF3C4, ${palette.accent}, #8A6A2E, ${palette.accent})`,
+              boxShadow: `0 0 70px ${palette.accent}33`,
+            }}
+          >
+            <MealPhoto
+              meal={{ id: crown?.mealId, name: mealName, imageUrl: crown?.imageUrl }}
+              size={176}
+              testId="wrapped-crown-photo"
+            />
+          </div>
         </div>
-      </div>
 
-      <h2
-        className="wr-slam wr-display relative z-10 max-w-sm break-words text-[10vw] sm:text-5xl"
-        style={{ color: palette.accent, animationDelay: '1500ms' }}
-        data-testid="wrapped-crown-meal"
-      >
-        {mealName}
-      </h2>
-      <Rise delay={2000} as="p" className="relative z-10 mt-4 max-w-xs text-base font-bold">
-        {verdict}
-      </Rise>
-      <Rise
-        delay={2300}
-        as="p"
-        className="relative z-10 mt-2 max-w-xs text-sm"
-        style={{ color: palette.muted }}
-      >
-        {slide.description}
-      </Rise>
+        <h2
+          className="wr-slam wr-display relative z-10 max-w-sm break-words text-[10vw] text-recap-accent sm:text-5xl"
+          style={{ animationDelay: '1500ms' }}
+          data-testid="wrapped-crown-meal"
+        >
+          {mealName}
+        </h2>
+        <Rise delay={2000} as="p" className="relative z-10 mt-4 max-w-xs text-base font-bold">
+          {verdict}
+        </Rise>
+        <Rise delay={2300} as="p" className="relative z-10 mt-2 max-w-xs text-sm text-recap-muted">
+          {slide.description}
+        </Rise>
+      </SceneBody>
     </SceneShell>
   );
 }

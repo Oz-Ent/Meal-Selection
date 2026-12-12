@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   Bell,
   Check,
   CheckCircle2,
@@ -11,7 +12,6 @@ import {
   Pen,
   Pencil,
   Plus,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
   Unlock,
@@ -20,6 +20,7 @@ import {
   Users,
   Utensils,
   X,
+  Zap,
 } from 'lucide-react';
 
 import { NavBar } from '../../../components/NavBar/NavBar';
@@ -58,7 +59,6 @@ import {
 } from '../../../api/useApiQueries';
 import { formatWeekDateRange, getDateFromISOWeek, getISOWeekAndYear } from '../../../utils/dateHelpers';
 import { formatPendingUsersForClipboard } from '../../../utils/pendingUsersHelpers';
-import { FALLBACK_MEAL_IMAGE_URL } from '../../../helpers/mealDefaults';
 import type { User } from '../../../api/Services/UserServices';
 import {
   mealSelectionService,
@@ -73,11 +73,12 @@ import {
   ViewUserSelectionsModal,
   type WeeklySelectionItemDisplay,
 } from './ViewUserSelectionsModal';
-import { ManageSelectionsModal, WEEKDAYS } from './ManageSelectionsModal';
+import { ManageSelectionsContent, WEEKDAYS } from './ManageSelectionsPage';
 import Tabs from '../../../components/Tabs/Tabs';
 import Checkbox from '../../../components/Checkbox/Checkbox';
 
 type ActiveStatusTab = 'pending' | 'submitted' | 'guests';
+type SelectionStatusViewMode = 'overview' | 'manage';
 
 export function SelectionStatus() {
   const navigate = useNavigate();
@@ -94,10 +95,10 @@ export function SelectionStatus() {
   const [targetStatusToSet, setTargetStatusToSet] = useState<'ACTIVE' | 'CLOSED'>('CLOSED');
   const [isCopied, setIsCopied] = useState(false);
 
-  // Modals for guest selection deletion, user selection viewing, and manage selections
+  // View state & modals for guest selection deletion and user selection viewing
+  const [viewMode, setViewMode] = useState<SelectionStatusViewMode>('overview');
   const [deletingGuestItem, setDeletingGuestItem] = useState<WeeklyGuestSelectionItem | null>(null);
   const [viewingUser, setViewingUser] = useState<User | null>(null);
-  const [isManageSelectionsModalOpen, setIsManageSelectionsModalOpen] = useState(false);
 
   // Manual Schedule Modal & Activation State
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
@@ -405,6 +406,35 @@ export function SelectionStatus() {
       void withSelectionsQuery.refetch();
     } catch {
       showToast('error', 'Failed to schedule menu. Please try again.');
+    }
+  };
+
+  const handleExitManageMode = () => {
+    setViewMode('overview');
+    void noSelectionsQuery.refetch();
+    void withSelectionsQuery.refetch();
+    void guestSelectionsQuery.refetch();
+  };
+
+  const handleActivateSchedule = async () => {
+    if (!currentSchedule) return;
+    try {
+      const res = await activateWeeklyMutation.mutateAsync({
+        weekNumber: selectedWeek,
+        year: selectedYear,
+        weekMenuScheduleId: currentSchedule.id,
+      });
+      const count = res?.autoSubmittedCount ?? 0;
+      showToast(
+        'success',
+        `Week ${selectedWeek} schedule activated! Auto-submitted presets for ${count} user${count === 1 ? '' : 's'}.`,
+      );
+      void weekScheduleQuery.refetch();
+      void noSelectionsQuery.refetch();
+      void withSelectionsQuery.refetch();
+      void guestSelectionsQuery.refetch();
+    } catch {
+      showToast('error', 'Failed to activate weekly selections. Please try again.');
     }
   };
 
@@ -855,50 +885,117 @@ export function SelectionStatus() {
               }
             />
 
-            <div className="flex flex-row items-center justify-center gap-2 flex-wrap">
-              {currentSchedule ? (
-                <>
-                  <Button
-                    variant={isScheduleActive ? 'danger' : 'primary'}
-                    icon={isScheduleActive ? <Lock size={16} /> : <Unlock size={16} />}
-                    label={isScheduleActive ? 'Close Selection' : 'Reopen Selection'}
-                    disabled={isUpdating || isLoading}
-                    pending={isUpdating}
-                    onClick={handleToggleClick}
-                  />
+            <div className="flex flex-row items-center justify-center gap-2.5 flex-wrap">
+              {viewMode === 'overview' ? (
+                <div
+                  data-testid="selection-status-menu-1"
+                  className="flex flex-row items-center justify-center gap-2.5 flex-wrap"
+                >
+                  {currentSchedule ? (
+                    <Button
+                      type="button"
+                      variant={isScheduleActive ? 'danger' : 'primary'}
+                      icon={isScheduleActive ? <Lock size={18} /> : <Unlock size={18} />}
+                      data-testid="toggle-schedule-status-btn"
+                      aria-label={isScheduleActive ? 'Close Selection' : 'Reopen Selection'}
+                      title={isScheduleActive ? 'Close Selection' : 'Reopen Selection'}
+                      disabled={isUpdating || isLoading}
+                      pending={isUpdating}
+                      onClick={handleToggleClick}
+                      className="h-10 w-10 !p-0 !rounded-full"
+                    />
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      icon={<Utensils size={18} />}
+                      data-testid="schedule-menu-btn"
+                      aria-label="Schedule Menu"
+                      title="Schedule Menu"
+                      onClick={() => setIsScheduleModalOpen(true)}
+                      className="h-10 w-10 !p-0 !rounded-full"
+                    />
+                  )}
                   <Button
                     type="button"
-                    variant='tertiary'
-                    icon={<Pen size={18}/>}
+                    variant="tertiary"
+                    icon={<Pen size={18} />}
                     data-testid="manage-selections-btn"
                     aria-label="Manage Selections"
                     title="Manage Selections"
-                    onClick={() => setIsManageSelectionsModalOpen(true)}
-                    className="flex h-10 w-10"
+                    onClick={() => setViewMode('manage')}
+                    className="h-10 w-10 !p-0 !rounded-full"
                   />
-                </>
+                </div>
               ) : (
-                <Button
-                  variant="primary"
-                  icon={<Utensils size={16} />}
-                  label="Schedule Menu"
-                  onClick={() => setIsScheduleModalOpen(true)}
-                />
+                <div
+                  data-testid="selection-status-menu-2"
+                  className="flex flex-row items-center justify-center gap-2.5 flex-wrap"
+                >
+                  <Button
+                    type="button"
+                    variant="tertiary"
+                    icon={<ArrowLeft size={18} />}
+                    data-testid="back-to-overview-btn"
+                    aria-label="Back to Selections Overview"
+                    title="Back to Selections Overview"
+                    onClick={handleExitManageMode}
+                    className="h-10 w-10 !p-0 !rounded-full"
+                  />
+                  {currentSchedule ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      icon={<Zap size={18} className="text-warning" />}
+                      data-testid="activate-schedule-btn"
+                      aria-label="Activate Schedule"
+                      title="Activate schedule and auto-submit presets"
+                      disabled={activateWeeklyMutation.isPending}
+                      pending={activateWeeklyMutation.isPending}
+                      onClick={() => void handleActivateSchedule()}
+                      className="h-10 w-10 !p-0 !rounded-full"
+                    />
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      icon={<Utensils size={18} />}
+                      data-testid="manage-schedule-menu-btn"
+                      aria-label="Schedule Menu"
+                      title="Schedule Menu"
+                      onClick={() => setIsScheduleModalOpen(true)}
+                      className="h-10 w-10 !p-0 !rounded-full"
+                    />
+                  )}
+                </div>
               )}
             </div>
           </div>
         </Card>
 
+        {viewMode === 'manage' ? (
+          <section data-testid="manage-selections-view" className="flex flex-col gap-3">
+            <ManageSelectionsContent
+              selectedWeek={selectedWeek}
+              selectedYear={selectedYear}
+              schedule={currentSchedule}
+              targetDateString={targetDateString}
+              guestSelections={rawGuestSelections}
+              onShowToast={showToast}
+            />
+          </section>
+        ) : (
+          <>
+
         {/* Progress & Summary Metrics */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <section className="grid grid-cols-2 gap-3">
           <StatCard
-            title="Pending Users"
+            title="Pending"
             value={isLoading ? '...' : pendingCount}
-            subtitle="Yet to submit choices"
+            subtitle="Users yet to select meals"
             icon={<UserX size={20} />}
             iconVariant="warning"
           />
-
           <StatCard
             title="Submitted"
             value={isLoading ? '...' : submittedCount}
@@ -906,7 +1003,7 @@ export function SelectionStatus() {
             icon={<UserCheck size={20} />}
             iconVariant="primary"
           />
-
+        </section>
           <StatCard
             title="Completion Rate"
             headerRight={
@@ -915,9 +1012,8 @@ export function SelectionStatus() {
               </span>
             }
             progress={completionPercentage}
-            subtitle={`${submittedCount} of ${totalUsersCount} active members`}
+            subtitle={`${submittedCount} of ${pendingCount+submittedCount} active members`}
           />
-        </section>
 
         {/* Status Navigation Tabs */}
         <Tabs
@@ -1489,6 +1585,8 @@ export function SelectionStatus() {
             </div>
           </div>
         )}
+          </>
+        )}
       </div>
 
       {/* Confirmation Modal for Bulk Guest Delete */}
@@ -1670,23 +1768,6 @@ export function SelectionStatus() {
           </div>
         </div>
       </Modal>
-
-      {/* Manage Selections Modal */}
-      <ManageSelectionsModal
-        isOpen={isManageSelectionsModalOpen}
-        onClose={() => {
-          setIsManageSelectionsModalOpen(false);
-          void noSelectionsQuery.refetch();
-          void withSelectionsQuery.refetch();
-          void guestSelectionsQuery.refetch();
-        }}
-        selectedWeek={selectedWeek}
-        selectedYear={selectedYear}
-        schedule={currentSchedule}
-        targetDateString={targetDateString}
-        guestSelections={rawGuestSelections}
-        onShowToast={showToast}
-      />
 
       {/* Bottom Toast Notifications */}
       <BottomToast

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import type {
   UpdateUserRequest,
@@ -16,13 +17,16 @@ import Button from '../../../components/Button/Button';
 import Modal from '../../../components/Modal/Modal';
 import InputField from '../../../components/InputField/InputField';
 import Initials from '../../../components/Initials/Initials';
+import NavBar from '../../../components/NavBar/NavBar';
+import { AccountLeaveCard } from './AccountLeaveCard';
+import { buildFallbackProfile, useAccountContext } from '../accountContextStore';
 
 import { useUpdateUserProfileMutation } from '../../../api/useApiQueries';
 import { validateEmail } from '../../../helpers/emailValidation';
 import { getErrorMessage } from '../../../helpers/errorMessageHelper';
 
 interface AccountProfileCardProps {
-  profile: UserProfileResponse;
+  profile?: UserProfileResponse;
 }
 
 interface DetailContainterProps{
@@ -32,8 +36,8 @@ interface DetailContainterProps{
 }
 function DetailContainer({header, value, icon}: DetailContainterProps){
   return(
-          <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-elevated p-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-primary shadow-2xs">
+          <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-2xs">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-elevated text-primary shadow-2xs">
               {icon}
             </div>
 
@@ -53,8 +57,12 @@ function DetailContainer({header, value, icon}: DetailContainterProps){
   )
 }
 export const AccountProfileCard = ({
-  profile,
-}: AccountProfileCardProps) => {
+  profile: propProfile,
+}: AccountProfileCardProps = {}) => {
+  const navigate = useNavigate();
+  const accountCtx = useAccountContext();
+  const profile = propProfile ?? accountCtx?.profile ?? buildFallbackProfile();
+
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [isTouched, setIsTouched] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -120,71 +128,90 @@ export const AccountProfileCard = ({
       })
     : null;
 
+  const roleLabel = profile.roleName
+    ? profile.roleName.split('.')[0].charAt(0).toUpperCase() + profile.roleName.split('.')[0].slice(1)
+    : 'User';
+
   return (
-    <div className="w-full overflow-hidden rounded-2xl border border-border bg-surface shadow-xs transition-colors">
-      {/* Contained Header Banner with Gradient */}
-      <div className="h-28 sm:h-36 w-full bg-gradient-to-br from-primary via-primary-hover to-secondary" />
+    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col bg-app-bg pb-12 text-text-primary font-sans">
+      <NavBar
+        title="Profile"
+        backUrl="/account"
+        onBackClick={() => navigate('/account')}
+        onRefreshClick={accountCtx?.refetch}
+        isRefreshing={accountCtx?.isFetching}
+      />
 
-      {/* Profile Header (Avatar, Edit Button, Name & Email) */}
-      <div className="px-4 sm:px-6 pt-0 pb-4">
-        {/* Top Row: Avatar overlapping the banner + Edit Profile Button on the right */}
-        <div className="flex items-end justify-between -mt-10 sm:-mt-12 mb-3">
-          {/* Circular Avatar with surface border and initials */}
-          <Initials
-            name={profile.name}
-            size="xl"
-            rounded="xl"
-            variant="primary"
-            className="border-4 border-surface shadow-md font-black"
-          />
+      <div className="flex flex-1 flex-col">
+        {/* Top Banner with Gradient */}
+        <div className="h-28 sm:h-36 w-full bg-gradient-to-br from-primary via-primary-hover to-secondary" />
 
-          {/* Edit Profile Button on the right */}
-          <Button
-            aria-label="Edit Profile"
-            label="Edit profile"
-            variant="outline"
-            size="sm"
-            icon={<Pencil className="h-3.5 w-3.5" />}
-            onClick={handleOpenEdit}
-            className="rounded-xl font-semibold shadow-2xs hover:bg-surface-muted cursor-pointer"
-          />
+        {/* Profile Header (Avatar, Edit Button, Name & Email) */}
+        <div className="px-4 sm:px-6 pt-0 pb-4 bg-surface border-b border-border">
+          {/* Top Row: Avatar overlapping the banner + Edit Profile Button on the right */}
+          <div className="flex items-end justify-between -mt-10 sm:-mt-12 mb-3">
+            {/* Avatar with surface border and initials */}
+            <Initials
+              name={profile.name}
+              size="xl"
+              rounded="xl"
+              variant="primary"
+              className="border-4 border-surface shadow-md font-black"
+            />
+
+            {/* Edit Profile Button on the right */}
+            <Button
+              aria-label="Edit Profile"
+              label="Edit profile"
+              variant="outline"
+              size="sm"
+              icon={<Pencil className="h-3.5 w-3.5" />}
+              onClick={handleOpenEdit}
+              className="rounded-xl font-semibold shadow-2xs hover:bg-surface-muted cursor-pointer"
+            />
+          </div>
+
+          {/* User Identity: Name & Email */}
+          <div className="space-y-0.5">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary">
+              {profile.name}
+            </h2>
+            <p className="text-xs sm:text-sm font-medium text-text-muted">
+              {profile.email || profile.referenceEmail}
+            </p>
+          </div>
         </div>
 
-        {/* User Identity: Name & Email */}
-        <div className="space-y-0.5">
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary">
-            {profile.name}
-          </h2>
-          <p className="text-xs sm:text-sm font-medium text-text-muted">
-            {profile.email || profile.referenceEmail}
-          </p>
-        </div>
-      </div>
+        {/* Page Body: Detailed Info + Availability */}
+        <div className="flex-1 px-4 sm:px-6 py-6 flex flex-col gap-6">
+          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+            <DetailContainer
+              header="Work / Reference Email"
+              value={profile.referenceEmail || ''}
+              icon={<Mail className="h-4 w-4" />}
+            />
+            <DetailContainer
+              header="Primary Account Email"
+              value={profile.email || ''}
+              icon={<User className="h-4 w-4" />}
+            />
+            <DetailContainer
+              header="Role"
+              value={roleLabel}
+              icon={<User className="h-4 w-4" />}
+            />
+            <DetailContainer
+              header="Member Since"
+              value={memberSince || 'Active Member'}
+              icon={<Calendar className="h-4 w-4" />}
+            />
+          </section>
 
-      {/* Detailed Info */}
-      <div className="bg-surface p-4 sm:p-6">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-          {/* Reference Email */}
-          <DetailContainer
-            header="Work / Reference Email"
-            value={profile.referenceEmail || ''}
-            icon={<Mail className="h-4 w-4" />}
-          />
-          <DetailContainer
-            header="Primary Account Email"
-            value={profile.email || ''}
-            icon={<User className="h-4 w-4" />}
-          />
-          {/* Account Email */}
-          <DetailContainer
-            header="Role"
-            value={profile.roleName.split('.')[0].charAt(0).toUpperCase() + profile.roleName.split('.')[0].slice(1)}
-            icon={<User className="h-4 w-4" />}
-          />
-          <DetailContainer
-          header="Member Since"
-          value={memberSince || 'Active Member'}
-          icon={<Calendar className="h-4 w-4" />}
+          <AccountLeaveCard
+            variant="section"
+            leaves={profile.leaves ?? []}
+            upcomingOrActiveLeaves={profile.upcomingOrActiveLeaves ?? []}
+            totalLeaveDays={profile.totalLeaveDays ?? 0}
           />
         </div>
       </div>
@@ -277,7 +304,7 @@ export const AccountProfileCard = ({
           </div>
         </div>
       </Modal>
-    </div>
+    </main>
   );
 };
 

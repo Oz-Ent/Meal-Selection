@@ -1,39 +1,74 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { memo, type CSSProperties, type ReactNode } from 'react';
 import type { RecapSlideCard } from '../../../api/Services/TasteProfileServices';
+import { GradientBackground } from '../components/GradientBackground';
 import { getRankBadgeMeta } from '../recapUtils';
 import type { ScenePalette } from './palettes';
 import { useCountUp } from './hooks';
 import { formatCount, seeded } from './wrappedData';
 
 /* ------------------------------------------------------------------
- * Scene shell — full-bleed background, woven bands, safe padding
+ * Scene shell — constant dark-grey surface with pulsing bottom gradient
  * ------------------------------------------------------------------ */
 
 export function SceneShell({
   palette,
   children,
-  background,
   className = '',
   testId,
-  hideWeave = false,
+  gradientActive = true,
+  ember = false,
+  emberColors,
 }: {
   palette: ScenePalette;
   children: ReactNode;
   background?: string;
   className?: string;
   testId?: string;
+  gradientActive?: boolean;
+  ember?: boolean;
+  emberColors?: string[];
   hideWeave?: boolean;
+  bleed?: boolean;
+}) {
+  return (
+    <GradientBackground
+      colors={palette.gradient}
+      baseColor={palette.bg}
+      active={gradientActive}
+      ember={ember}
+      emberColors={emberColors}
+      fullViewport={false}
+      testId={testId}
+      className={`wr-scene-in ${className}`}
+      style={
+        {
+          color: palette.ink,
+          '--color-recap-primary': palette.ink,
+          '--color-recap-accent': palette.accent,
+          '--color-recap-muted': palette.muted,
+        } as CSSProperties
+      }
+    >
+      <div className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden text-center">
+        {children}
+      </div>
+    </GradientBackground>
+  );
+}
+
+/** Optional centered, scrollable inner container for scenes that want centered card/stat layouts. */
+export function SceneBody({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
 }) {
   return (
     <div
-      data-testid={testId}
-      className={`wr-scene-in relative flex h-full w-full flex-col overflow-hidden ${className}`}
-      style={{ background: background ?? palette.bg, color: palette.ink }}
+      className={`flex h-full min-h-0 w-full flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 pb-16 pt-20 [scrollbar-width:none] ${className}`}
     >
-      {!hideWeave && <WeaveBand colors={palette.weave} position="bottom" />}
-      <div className="relative z-10 flex h-full w-full flex-col items-center justify-center-safe overflow-y-auto px-6 pb-16 pt-20 text-center [scrollbar-width:none]">
-        {children}
-      </div>
+      {children}
     </div>
   );
 }
@@ -77,8 +112,8 @@ export function Kicker({
 }) {
   return (
     <p
-      className="wr-rise mb-3 text-[11px] font-bold uppercase tracking-[0.28em] sm:text-xs"
-      style={{ animationDelay: `${delay}ms`, color }}
+      className="wr-rise mb-3 text-[11px] font-bold uppercase tracking-[0.28em] text-recap-accent sm:text-xs"
+      style={{ animationDelay: `${delay}ms`, ...(color ? { color } : {}) }}
     >
       {children}
     </p>
@@ -145,13 +180,12 @@ export function CountUp({
  * Office placement chip
  * ------------------------------------------------------------------ */
 
-export function RankChip({
+export const RankChip = memo(function RankChip({
   slide,
-  palette,
   delay = 0,
 }: {
   slide: RecapSlideCard;
-  palette: ScenePalette;
+  palette?: ScenePalette;
   delay?: number;
 }) {
   const meta = getRankBadgeMeta(slide);
@@ -164,18 +198,14 @@ export function RankChip({
 
   return (
     <div
-      className="wr-pop mt-5 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-extrabold uppercase tracking-wider sm:text-sm"
-      style={{
-        animationDelay: `${delay}ms`,
-        background: palette.ink,
-        color: palette.bg,
-      }}
+      className="wr-pop mt-5 inline-flex items-center gap-2 rounded-full border border-zinc-400/50 bg-transparent px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-white sm:text-sm"
+      style={{ animationDelay: `${delay}ms` }}
       data-testid="wrapped-rank-chip"
     >
-      {meta?.isFirstPlace ? '👑' : meta?.isTopThree ? '🏅' : '📍'} {label}
+      {label}
     </div>
   );
-}
+});
 
 /* ------------------------------------------------------------------
  * Confetti — seeded so layouts are stable, CSS-only so it's cheap
@@ -186,12 +216,17 @@ export function Confetti({
   count = 42,
   loop = false,
   glyphs,
+  sizeRange,
 }: {
   colors: string[];
   count?: number;
   loop?: boolean;
   glyphs?: string[];
+  sizeRange?: [number, number];
 }) {
+  const [minSize, maxSize] = sizeRange ?? (glyphs ? [18, 36] : [6, 14]);
+  const span = Math.max(0, maxSize - minSize);
+
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
       {Array.from({ length: count }).map((_, i) => {
@@ -200,7 +235,7 @@ export function Confetti({
         const duration = 2.4 + seeded(i, 3) * 2.2;
         const drift = (seeded(i, 4) - 0.5) * 140;
         const rot = 360 + seeded(i, 5) * 720;
-        const size = glyphs ? 18 + seeded(i, 6) * 18 : 6 + seeded(i, 6) * 8;
+        const size = minSize + seeded(i, 6) * span;
         const style = {
           left: `${left}%`,
           top: 0,

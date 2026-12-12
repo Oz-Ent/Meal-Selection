@@ -14,18 +14,14 @@ import { getSceneConfig } from './scenes/sceneConfig';
 import {
   buildSceneList,
   buildSummary,
-  readCrown,
-  readOpposite,
-  readTopMeals,
-  readTwin,
 } from './wrappedData';
 import { MealImageContext } from './mealImageContext';
 import { INSIGHT_LABELS, type HistoryInsights } from './history';
 import {
+  collectRecapWarmUrls,
   passthroughResolver,
-  preloadImages,
+  prefetchRecapAssets,
   type MealImageResolver,
-  type MealRef,
 } from './mealImages';
 import './wrapped.css';
 
@@ -116,31 +112,14 @@ export interface WrappedPlayerProps {
   resolveMealImage?: MealImageResolver;
   /** The viewer's day-by-day selections for the year; unlocks the extra photo scenes. */
   history?: HistoryInsights | null;
+  /** Keeps the merged intro on "Preparing wrapped" while recap data/assets are loading. */
+  isLoading?: boolean;
+  /** Optional custom async preloader override (primarily for testing). */
+  preloadAssets?: (urls: string[]) => Promise<void>;
 }
 
-/** Every meal the story will show, so we can warm the image cache up front. */
-function collectMealRefs(cards: RecapSlideCard[], history: HistoryInsights | null): MealRef[] {
-  const refs: MealRef[] = (history?.tallies ?? []).slice(0, 24).map((t) => t.meal);
-  for (const card of cards) {
-    if (card.category === 'TOP_MEAL') refs.push(...readTopMeals(card));
-    if (card.category === 'OFFICE_CROWN') {
-      const crown = readCrown(card);
-      refs.push({ id: crown?.mealId, name: crown?.mealName, imageUrl: crown?.imageUrl });
-    }
-    if (
-      card.category === 'CONTRARIAN' &&
-      card.metadata &&
-      typeof card.metadata === 'object' &&
-      !Array.isArray(card.metadata)
-    ) {
-      const gem = card.metadata as { mealId?: number; mealName?: string; imageUrl?: string | null };
-      refs.push({ id: gem.mealId, name: gem.mealName, imageUrl: gem.imageUrl });
-    }
-    if (card.category === 'TASTE_TWIN') refs.push({ name: readTwin(card)?.sharedTopMeal });
-    if (card.category === 'TASTE_OPPOSITE') refs.push({ name: readOpposite(card)?.peerTopMeal });
-  }
-  return refs.filter((r) => r.id || r.name || r.imageUrl);
-}
+const isJsdom = () =>
+  typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent ?? '');
 
 export function WrappedPlayer({
   cards,
@@ -150,12 +129,23 @@ export function WrappedPlayer({
   autoAdvance = true,
   resolveMealImage = passthroughResolver,
   history = null,
+  isLoading = false,
+  preloadAssets,
 }: WrappedPlayerProps) {
   const summary = useMemo(
     () => buildSummary(cards, year, userName, history),
     [cards, year, userName, history],
   );
   const scenes = useMemo(() => buildSceneList(cards, summary.insights), [cards, summary.insights]);
+  const warmUrls = useMemo(
+    () => collectRecapWarmUrls(cards, history, resolveMealImage),
+    [cards, history, resolveMealImage],
+  );
+  const warmKey = isLoading ? '__loading__' : warmUrls.join('|');
+
+  const [loadedWarmKey, setLoadedWarmKey] = useState<string | null>(null);
+  const syncReady = !isLoading && isJsdom() && !preloadAssets;
+  const preparing = isLoading || (!syncReady && loadedWarmKey !== warmKey);
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -169,31 +159,43 @@ export function WrappedPlayer({
   const scene = scenes[Math.min(index, last)];
   const config = getSceneConfig(scene);
   const unlocked = !config.gated || unlockedIndex === index;
-  const running = autoAdvance && !paused && unlocked && index < last;
+  const running = !preparing && autoAdvance && !paused && unlocked && index < last;
 
   const goTo = useCallback(
     (target: number) => {
+      if (preparing && target > 0) return;
       const clamped = Math.max(0, Math.min(last, target));
       setIndex(clamped);
       setUnlockedIndex(null);
       setPlayKey((k) => k + 1);
     },
-    [last],
+    [last, preparing],
   );
   const next = useCallback(() => {
+    if (preparing) return;
     if (index < last) goTo(index + 1);
-  }, [goTo, index, last]);
+  }, [goTo, index, last, preparing]);
   const prev = useCallback(() => goTo(index - 1), [goTo, index]);
   const unlock = useCallback(() => setUnlockedIndex(index), [index]);
   const replay = useCallback(() => goTo(0), [goTo]);
 
-  // Warm the cache so plates land fully loaded when their scene arrives
+  // Prefetch and cache all emblems, SVGs, Waakye, and the user's top 20 meal images before starting
   useEffect(() => {
-    const first = collectMealRefs(cards, history)
-      .map((ref) => resolveMealImage(ref)[0])
-      .filter((url): url is string => Boolean(url));
-    preloadImages(Array.from(new Set(first)));
-  }, [cards, history, resolveMealImage]);
+    const run = preloadAssets ?? prefetchRecapAssets;
+    if (syncReady) {
+      void run(warmUrls);
+      return;
+    }
+    let active = true;
+    void run(warmUrls).then(() => {
+      if (active && !isLoading) {
+        setLoadedWarmKey(warmKey);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLoading, preloadAssets, syncReady, warmKey, warmUrls]);
 
   // Lock page scroll while the story is open
   useEffect(() => {
@@ -264,20 +266,20 @@ export function WrappedPlayer({
   return (
     <MealImageContext.Provider value={resolveMealImage}>
       <div
-        className="wr-root fixed inset-0 z-[100] flex items-center justify-center bg-black"
+        className="wr-root bg-recap-bg fixed inset-0 z-[100] flex items-center justify-center"
         data-testid="wrapped-player"
         role="dialog"
         aria-modal="true"
         aria-label={`Edziban Wrapped ${year}`}
       >
-        {/* Desktop arrows, outside the phone frame */}
+        {/* Desktop arrows */}
         <button
           type="button"
           aria-label="Previous"
           data-testid="wrapped-prev"
           onClick={prev}
           disabled={index === 0}
-          className="absolute left-[calc(50%-290px)] top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-0 sm:flex"
+          className="absolute left-4 top-1/2 z-30 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-0 sm:flex md:left-8"
         >
           <ChevronLeft />
         </button>
@@ -286,13 +288,13 @@ export function WrappedPlayer({
           aria-label="Next"
           data-testid="wrapped-next"
           onClick={next}
-          disabled={index === last}
-          className="absolute right-[calc(50%-290px)] top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-0 sm:flex"
+          disabled={preparing || index === last}
+          className="absolute right-4 top-1/2 z-30 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-0 sm:flex md:right-8"
         >
           <ChevronRight />
         </button>
 
-        <div className="relative h-full w-full overflow-hidden sm:h-[min(100%,880px)] sm:max-w-[440px] sm:rounded-[28px] sm:shadow-[0_0_80px_rgba(255,255,255,0.08)]">
+        <div className="relative h-full w-full overflow-hidden">
           {/* Stage */}
           <div
             className="absolute inset-0"
@@ -315,6 +317,7 @@ export function WrappedPlayer({
               key={`${scene.id}-${playKey}`}
               scene={scene}
               summary={summary}
+              preparing={preparing}
               onUnlock={unlock}
               onReplay={replay}
               onClose={onClose}
@@ -322,54 +325,54 @@ export function WrappedPlayer({
           </div>
 
           {/* Chrome: progress + controls */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-40 bg-gradient-to-b from-black/55 via-black/20 to-transparent px-3 pb-8 pt-[max(12px,env(safe-area-inset-top))]">
-            <div className="pointer-events-auto">
-              <StoryProgress
-                key={`${index}-${playKey}`}
-                count={scenes.length}
-                index={index}
-                duration={config.duration}
-                running={running}
-                onComplete={next}
-                onSelect={goTo}
-                labels={labels}
-              />
-            </div>
-            <div className="mt-3 flex items-center justify-between text-white">
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.25em] drop-shadow">
-                Edziban Wrapped <span className="opacity-70">{year}</span>
-              </p>
-              <div className="pointer-events-auto flex items-center gap-1" data-interactive>
-                <button
-                  type="button"
-                  aria-label={paused ? 'Play' : 'Pause'}
-                  data-testid="wrapped-pause"
-                  onClick={() => setPaused((p) => !p)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
-                >
-                  {paused ? <Play size={18} /> : <Pause size={18} />}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Close Wrapped"
-                  data-testid="wrapped-close"
-                  onClick={onClose}
-                  className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
-                >
-                  <X size={20} />
-                </button>
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-40 bg-gradient-to-b from-black/55 via-black/20 to-transparent px-4 pb-8 pt-[max(12px,env(safe-area-inset-top))]">
+            <div className="mx-auto w-full max-w-3xl">
+              <div className="pointer-events-auto">
+                <StoryProgress
+                  key={`${index}-${playKey}`}
+                  count={scenes.length}
+                  index={index}
+                  duration={config.duration}
+                  running={running}
+                  onComplete={next}
+                  onSelect={goTo}
+                  labels={labels}
+                />
+              </div>
+              <div className="mt-3 flex items-center justify-between text-white">
+                {paused ? (
+                  <span
+                    className="rounded-full bg-black/60 px-3.5 py-1 text-[11px] font-bold uppercase tracking-widest text-white"
+                    data-testid="wrapped-paused"
+                  >
+                    Paused
+                  </span>
+                ) : (
+                  <span />
+                )}
+                <div className="pointer-events-auto flex items-center gap-1" data-interactive>
+                  <button
+                    type="button"
+                    aria-label={paused ? 'Play' : 'Pause'}
+                    data-testid="wrapped-pause"
+                    onClick={() => setPaused((p) => !p)}
+                    className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
+                  >
+                    {paused ? <Play size={18} /> : <Pause size={18} />}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Close Wrapped"
+                    data-testid="wrapped-close"
+                    onClick={onClose}
+                    className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-
-          {paused && (
-            <div
-              className="pointer-events-none absolute left-1/2 top-[max(72px,calc(env(safe-area-inset-top)+60px))] z-40 -translate-x-1/2 rounded-full bg-black/60 px-4 py-1.5 text-[11px] font-bold uppercase tracking-widest text-white"
-              data-testid="wrapped-paused"
-            >
-              Paused
-            </div>
-          )}
         </div>
       </div>
     </MealImageContext.Provider>

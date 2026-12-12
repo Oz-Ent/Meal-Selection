@@ -1,25 +1,23 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Ban,
   Calendar,
   CheckCircle2,
   ChevronDown,
-  ExternalLink,
   Filter,
   Layers,
   Minus,
+  Palmtree,
   Plus,
-  Sparkles,
   Trash2,
   Users,
   Utensils,
+  X,
   XCircle,
-  Zap,
 } from 'lucide-react';
 
-import Modal from '../../../components/Modal/Modal';
 import { NavBar } from '../../../components/NavBar/NavBar';
 import Button from '../../../components/Button/Button';
 import Badge from '../../../components/Badge/Badge';
@@ -48,6 +46,7 @@ import {
   getISOWeekAndYear,
 } from '../../../utils/dateHelpers';
 import { DAY_ORDER, formatDay } from '../../../utils/exportMealReportPdf';
+import ActionMenu from '../../../components/ActionMenu/ActionMenu';
 
 export const WEEKDAYS = DAY_ORDER.slice(0, 5);
 
@@ -128,8 +127,6 @@ export interface ManageSelectionsContentProps {
   schedule?: WeekMenuSchedule;
   targetDateString?: string;
   guestSelections?: WeeklyGuestSelectionItem[];
-  isModal?: boolean;
-  onClose?: () => void;
   onShowToast?: (type: ToastType, message: string) => void;
 }
 
@@ -139,11 +136,8 @@ export function ManageSelectionsContent({
   schedule: propSchedule,
   targetDateString: propTargetDateString,
   guestSelections,
-  isModal = false,
-  onClose,
   onShowToast,
 }: ManageSelectionsContentProps) {
-  const navigate = useNavigate();
 
   const [groupBy, setGroupBy] = useState<GroupByMode>('day');
   const [isFiltersExpanded, setIsFiltersExpanded] = useState<boolean>(false);
@@ -192,30 +186,6 @@ export function ManageSelectionsContent({
     typeof apiQueries.useAdminBatchUpdateSelectionsMutation === 'function'
       ? apiQueries.useAdminBatchUpdateSelectionsMutation()
       : undefined;
-  const activateWeeklyMutation =
-    typeof apiQueries.useActivateWeeklySelectionsMutation === 'function'
-      ? apiQueries.useActivateWeeklySelectionsMutation()
-      : undefined;
-
-  const handleActivateSchedule = async () => {
-    if (!currentSchedule) return;
-    try {
-      const res = await activateWeeklyMutation?.mutateAsync({
-        weekNumber: selectedWeek,
-        year: selectedYear,
-        weekMenuScheduleId: currentSchedule.id,
-      });
-      const count = res?.autoSubmittedCount ?? 0;
-      onShowToast?.(
-        'success',
-        `Week ${selectedWeek} schedule activated! Auto-submitted presets for ${count} user${count === 1 ? '' : 's'}.`,
-      );
-      void weekScheduleQuery?.refetch();
-      void selectionsQuery?.refetch();
-    } catch {
-      onShowToast?.('error', 'Failed to activate weekly selections. Please try again.');
-    }
-  };
 
   const rawSelections = useMemo(() => {
     const list = selectionsQuery?.data ?? [];
@@ -296,10 +266,6 @@ export function ManageSelectionsContent({
     }));
   }, [filteredSelections]);
 
-  const isAllFilteredSelected =
-    filteredSelections.length > 0 &&
-    filteredSelections.every((item) => selectedIds.includes(item.id));
-
   const handleToggleSelectOne = (id: number) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
@@ -314,16 +280,6 @@ export function ManageSelectionsContent({
       setSelectedIds((prev) => prev.filter((id) => !groupSet.has(id)));
     } else {
       setSelectedIds((prev) => Array.from(new Set([...prev, ...groupIds])));
-    }
-  };
-
-  const handleToggleSelectAll = () => {
-    if (isAllFilteredSelected) {
-      const visibleSet = new Set(filteredSelections.map((i) => i.id));
-      setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
-    } else {
-      const visibleIds = filteredSelections.map((i) => i.id);
-      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
     }
   };
 
@@ -458,16 +414,16 @@ export function ManageSelectionsContent({
   };
 
   return (
-    <div className={`flex flex-col ${isModal ? 'h-full min-h-0' : ''} gap-3 font-sans text-text-primary`}>
-      {/* Top Controls: Group By, Filters, Search, and Action Buttons */}
+    <div className="flex flex-col gap-3 font-sans text-text-primary">
+      {/* Top Controls: Group By, Filters, Search */}
       <div className="shrink-0 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Group By Tabs */}
-          <div className="w-auto">
+          <div className="w-full">
             <Tabs
               value={groupBy}
               onChange={(val) => setGroupBy(val as GroupByMode)}
-              className="w-auto p-1 rounded-2xl"
+              className="w-auto rounded-xl"
             >
               <Tabs.Options className="gap-1">
                 <Tabs.Option
@@ -488,34 +444,6 @@ export function ManageSelectionsContent({
                 </Tabs.Option>
               </Tabs.Options>
             </Tabs>
-          </div>
-
-          {/* Top Actions: Activate Schedule (if present) & Select/Deselect All */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {currentSchedule && (
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Zap size={14} className="text-warning" />}
-                label="Activate Schedule"
-                title="Activate schedule and auto-submit presets"
-                disabled={activateWeeklyMutation?.isPending}
-                pending={activateWeeklyMutation?.isPending}
-                onClick={() => void handleActivateSchedule()}
-              />
-            )}
-            {filteredSelections.length > 0 && (
-              <Button
-                variant={isAllFilteredSelected ? 'primary' : 'outline'}
-                size="sm"
-                label={
-                  isAllFilteredSelected
-                    ? 'Deselect All'
-                    : `Select All (${filteredSelections.length})`
-                }
-                onClick={handleToggleSelectAll}
-              />
-            )}
           </div>
         </div>
 
@@ -588,214 +516,8 @@ export function ManageSelectionsContent({
         </div>
       </div>
 
-      {/* Batch Action Toolbar when selections are checked */}
-      {selectedIds.length > 0 && (
-        <div
-          data-testid="manage-selections-batch-bar"
-          className="rounded-2xl border border-primary/25 bg-primary-light/30 p-3 flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-text-primary">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white text-xs">
-              {selectedIds.length}
-            </span>
-            <span>
-              selection{selectedIds.length === 1 ? '' : 's'} selected
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedIds([])}
-              className="ml-1 text-xs font-medium text-text-secondary underline hover:text-text-primary cursor-pointer"
-            >
-              Clear
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              icon={<CheckCircle2 size={13} className="text-success" />}
-              label="Mark Fulfilled"
-              disabled={isMutating}
-              onClick={() => setPendingBatchAction('FULFILLED')}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              icon={<XCircle size={13} className="text-danger" />}
-              label="Mark Not Fulfilled"
-              disabled={isMutating}
-              onClick={() => setPendingBatchAction('NOT_FULFILLED')}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              icon={<Sparkles size={13} />}
-              label="Mark as Holiday"
-              disabled={isMutating}
-              onClick={() => setPendingBatchAction('HOLIDAY')}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              icon={<Ban size={13} />}
-              label="Mark as Unavailable"
-              disabled={isMutating}
-              onClick={() => setPendingBatchAction('UNAVAILABLE')}
-            />
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              icon={<Trash2 size={13} />}
-              label={`Delete (${selectedIds.length})`}
-              disabled={isMutating}
-              onClick={() => setPendingBatchAction('DELETE')}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Inline Confirmation Banner for Batch Modify / Delete */}
-      {pendingBatchAction && (
-        <div
-          data-testid="batch-action-confirm-box"
-          className="rounded-2xl border border-warning/40 bg-warning-light/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <div className="flex items-start gap-2.5 text-left">
-            <AlertTriangle size={18} className="text-warning shrink-0 mt-0.5" />
-            <div>
-              <h4 className="text-xs sm:text-sm font-bold text-text-primary">
-                {pendingBatchAction === 'DELETE'
-                  ? `Delete ${selectedIds.length} selection${selectedIds.length === 1 ? '' : 's'}?`
-                  : pendingBatchAction === 'HOLIDAY'
-                    ? `Change ${selectedIds.length} selection${selectedIds.length === 1 ? '' : 's'} to Holiday?`
-                    : pendingBatchAction === 'UNAVAILABLE'
-                      ? `Change ${selectedIds.length} selection${selectedIds.length === 1 ? '' : 's'} to Unavailable?`
-                      : `Mark ${selectedIds.length} selection${selectedIds.length === 1 ? '' : 's'} as ${
-                          pendingBatchAction === 'FULFILLED' ? 'Fulfilled' : 'Not Fulfilled'
-                        }?`}
-              </h4>
-              <p className="text-xs text-text-secondary mt-0.5">
-                {pendingBatchAction === 'DELETE'
-                  ? 'This will permanently remove the selected meal records for this week.'
-                  : pendingBatchAction === 'HOLIDAY' || pendingBatchAction === 'UNAVAILABLE'
-                    ? 'This will nullify the selected meals (dayMealId = null) and mark them accordingly.'
-                    : `This will update the fulfillment status of the selected meal records to ${
-                        pendingBatchAction === 'FULFILLED' ? 'Fulfilled' : 'Not Fulfilled'
-                      }.`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              label="Cancel"
-              disabled={isMutating}
-              onClick={() => setPendingBatchAction(null)}
-            />
-            <Button
-              type="button"
-              variant={pendingBatchAction === 'DELETE' ? 'danger' : 'primary'}
-              size="sm"
-              pending={isMutating}
-              disabled={isMutating}
-              label={
-                pendingBatchAction === 'DELETE'
-                  ? 'Confirm Delete'
-                  : pendingBatchAction === 'HOLIDAY'
-                    ? 'Confirm Holiday'
-                    : pendingBatchAction === 'UNAVAILABLE'
-                      ? 'Confirm Unavailable'
-                      : pendingBatchAction === 'FULFILLED'
-                        ? 'Confirm Fulfilled'
-                        : 'Confirm Not Fulfilled'
-              }
-              onClick={() => void handleExecuteBatchAction()}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Single Item Delete / Portion Count Prompt */}
-      {singleDeleteTarget && (
-        <div
-          data-testid="single-delete-confirm-box"
-          className="rounded-2xl border border-danger/30 bg-danger-light/30 p-4 flex flex-col gap-3"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-left">
-              <h4 className="text-xs sm:text-sm font-bold text-text-primary">
-                Delete selection for {singleDeleteTarget.userName} ({formatDay(singleDeleteTarget.day)})?
-              </h4>
-              <p className="text-xs text-text-secondary">
-                Dish: {singleDeleteTarget.mealName}
-              </p>
-            </div>
-
-            {singleDeleteTarget.portionCount > 1 && (
-              <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs">
-                <span className="text-text-secondary font-medium">Portions:</span>
-                <button
-                  type="button"
-                  aria-label="Decrease delete portions"
-                  disabled={singleDeletePortions <= 1}
-                  onClick={() => setSingleDeletePortions((p) => Math.max(1, p - 1))}
-                  className="flex h-6 w-6 items-center justify-center rounded border border-border"
-                >
-                  <Minus size={12} />
-                </button>
-                <span className="font-bold text-text-primary w-5 text-center">
-                  {singleDeletePortions}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Increase delete portions"
-                  disabled={singleDeletePortions >= singleDeleteTarget.portionCount}
-                  onClick={() =>
-                    setSingleDeletePortions((p) =>
-                      Math.min(singleDeleteTarget.portionCount, p + 1),
-                    )
-                  }
-                  className="flex h-6 w-6 items-center justify-center rounded border border-border"
-                >
-                  <Plus size={12} />
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              label="Cancel"
-              disabled={isMutating}
-              onClick={() => setSingleDeleteTarget(null)}
-            />
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              pending={isMutating}
-              disabled={isMutating}
-              label="Confirm Delete"
-              onClick={() => void handleConfirmSingleDelete()}
-            />
-          </div>
-        </div>
-      )}
-
       {/* Selections List (Grouped by Day or Grouped by User) */}
-      <div className={`${isModal ? 'flex-1 min-h-0' : 'max-h-[55vh]'} overflow-y-auto overscroll-contain space-y-3 pr-1`}>
+      <div className="space-y-3">
         {(selectionsQuery?.isLoading || (!propSchedule && weekScheduleQuery?.isLoading)) ? (
           <div className="flex flex-col items-center justify-center py-12 text-text-secondary">
             <LoadingSpinner />
@@ -877,9 +599,9 @@ export function ManageSelectionsContent({
                             setSingleDeleteTarget(item);
                             setSingleDeletePortions(item.portionCount);
                           }}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-danger/20 bg-danger-light text-danger hover:bg-danger hover:text-white transition-colors cursor-pointer"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-danger hover:scale-110 cursor-pointer"
                         >
-                          <Trash2 size={14} />
+                          <X size={14} />
                         </button>
                       </div>
                     );
@@ -971,75 +693,206 @@ export function ManageSelectionsContent({
         )}
       </div>
 
-      {/* Modal Footer */}
-      {isModal && (
-        <div className="flex items-center justify-between gap-3 pt-3 border-t border-border">
-          <button
-            type="button"
-            onClick={() => {
-              onClose?.();
-              navigate(`/admin/manage-selections?week=${selectedWeek}&year=${selectedYear}`);
-            }}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline cursor-pointer"
-          >
-            <ExternalLink size={13} />
-            Expand
-          </button>
+      {/* Floating Bottom Batch Bar & Confirmation Banners */}
+      {(selectedIds.length > 0 || pendingBatchAction || singleDeleteTarget) && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex w-[calc(100%-2rem)] max-w-2xl flex-col gap-2.5">
+          {/* Inline Confirmation Banner for Batch Modify / Delete */}
+          {pendingBatchAction && (
+            <div
+              data-testid="batch-action-confirm-box"
+              className="rounded-2xl border border-warning/40 bg-surface/95 shadow-xl backdrop-blur-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5 text-left">
+                <AlertTriangle size={18} className="text-warning shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="text-xs sm:text-sm font-bold text-text-primary">
+                    {pendingBatchAction === 'DELETE'
+                      ? `Delete ${selectedIds.length} selection${selectedIds.length === 1 ? '' : 's'}?`
+                      : pendingBatchAction === 'HOLIDAY'
+                        ? `Change ${selectedIds.length} selection${selectedIds.length === 1 ? '' : 's'} to Holiday?`
+                        : pendingBatchAction === 'UNAVAILABLE'
+                          ? `Change ${selectedIds.length} selection${selectedIds.length === 1 ? '' : 's'} to Unavailable?`
+                          : `Mark ${selectedIds.length} selection${selectedIds.length === 1 ? '' : 's'} as ${
+                              pendingBatchAction === 'FULFILLED' ? 'Fulfilled' : 'Not Fulfilled'
+                            }?`}
+                  </h4>
+                  <p className="text-xs text-text-secondary mt-0.5">
+                    {pendingBatchAction === 'DELETE'
+                      ? 'This will permanently remove the selected meal records for this week.'
+                      : pendingBatchAction === 'HOLIDAY' || pendingBatchAction === 'UNAVAILABLE'
+                        ? 'This will nullify the selected meals (dayMealId = null) and mark them accordingly.'
+                        : `This will update the fulfillment status of the selected meal records to ${
+                            pendingBatchAction === 'FULFILLED' ? 'Fulfilled' : 'Not Fulfilled'
+                          }.`}
+                  </p>
+                </div>
+              </div>
 
-          <Button variant="outline" size="sm" label="Close" onClick={() => onClose?.()} />
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  label="Cancel"
+                  disabled={isMutating}
+                  onClick={() => setPendingBatchAction(null)}
+                />
+                <Button
+                  type="button"
+                  variant={pendingBatchAction === 'DELETE' ? 'danger' : 'primary'}
+                  size="sm"
+                  pending={isMutating}
+                  disabled={isMutating}
+                  label={
+                    pendingBatchAction === 'DELETE'
+                      ? 'Confirm Delete'
+                      : pendingBatchAction === 'HOLIDAY'
+                        ? 'Confirm Holiday'
+                        : pendingBatchAction === 'UNAVAILABLE'
+                          ? 'Confirm Unavailable'
+                          : pendingBatchAction === 'FULFILLED'
+                            ? 'Confirm Fulfilled'
+                            : 'Confirm Not Fulfilled'
+                  }
+                  onClick={() => void handleExecuteBatchAction()}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Single Item Delete / Portion Count Prompt */}
+          {singleDeleteTarget && (
+            <div
+              data-testid="single-delete-confirm-box"
+              className="rounded-2xl border border-danger/30 bg-surface/95 shadow-xl backdrop-blur-md p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-left">
+                  <h4 className="text-xs sm:text-sm font-bold text-text-primary">
+                    Delete selection for {singleDeleteTarget.userName} ({formatDay(singleDeleteTarget.day)})?
+                  </h4>
+                  <p className="text-xs text-text-secondary">
+                    Dish: {singleDeleteTarget.mealName}
+                  </p>
+                </div>
+
+                {singleDeleteTarget.portionCount > 1 && (
+                  <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs">
+                    <span className="text-text-secondary font-medium">Portions:</span>
+                    <button
+                      type="button"
+                      aria-label="Decrease delete portions"
+                      disabled={singleDeletePortions <= 1}
+                      onClick={() => setSingleDeletePortions((p) => Math.max(1, p - 1))}
+                      className="flex h-6 w-6 items-center justify-center rounded border border-border"
+                    >
+                      <Minus size={12} />
+                    </button>
+                    <span className="font-bold text-text-primary w-5 text-center">
+                      {singleDeletePortions}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Increase delete portions"
+                      disabled={singleDeletePortions >= singleDeleteTarget.portionCount}
+                      onClick={() =>
+                        setSingleDeletePortions((p) =>
+                          Math.min(singleDeleteTarget.portionCount, p + 1),
+                        )
+                      }
+                      className="flex h-6 w-6 items-center justify-center rounded border border-border"
+                    >
+                      <Plus size={12} />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  label="Cancel"
+                  disabled={isMutating}
+                  onClick={() => setSingleDeleteTarget(null)}
+                />
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  pending={isMutating}
+                  disabled={isMutating}
+                  label="Confirm Delete"
+                  onClick={() => void handleConfirmSingleDelete()}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Batch Action Floating Toolbar */}
+          {selectedIds.length > 0 && (
+            <div
+              data-testid="manage-selections-batch-bar"
+              className="w-full rounded-2xl border border-primary/20 bg-surface/95 text-text-primary p-3.5 sm:p-4 shadow-xl backdrop-blur-md flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200"
+            >
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-text-primary">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white text-xs">
+                  {selectedIds.length}
+                </span>
+                <span>
+                  selection{selectedIds.length === 1 ? '' : 's'} selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="ml-1 text-xs font-medium text-text-secondary underline hover:text-text-primary cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <ActionMenu>
+                  <ActionMenu.Item
+                    label="Mark Fulfilled"
+                    icon={<CheckCircle2 size={13} />}
+                    onClick={() => setPendingBatchAction('FULFILLED')}
+                    disabled={isMutating}
+                  />
+                  <ActionMenu.Item
+                    label="Mark Unfulfilled"
+                    icon={<XCircle size={13} />}
+                    onClick={() => setPendingBatchAction('NOT_FULFILLED')}
+                    disabled={isMutating}
+                  />
+                  <ActionMenu.Item
+                    label="Mark As Holiday"
+                    icon={<Palmtree size={13} />}
+                    onClick={() => setPendingBatchAction('HOLIDAY')}
+                    disabled={isMutating}
+                  />
+                  <ActionMenu.Item
+                    label="Mark Unavailable"
+                    icon={<Ban size={13} />}
+                    onClick={() => setPendingBatchAction('UNAVAILABLE')}
+                    disabled={isMutating}
+                  />
+                </ActionMenu>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  icon={<Trash2 size={13} />}
+                  aria-label={`Delete (${selectedIds.length})`}
+                  disabled={isMutating}
+                  onClick={() => setPendingBatchAction('DELETE')}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
-  );
-}
-
-export interface ManageSelectionsModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  selectedWeek: number;
-  selectedYear: number;
-  schedule?: WeekMenuSchedule;
-  targetDateString?: string;
-  guestSelections?: WeeklyGuestSelectionItem[];
-  onShowToast?: (type: ToastType, message: string) => void;
-}
-
-export function ManageSelectionsModal({
-  isOpen,
-  onClose,
-  selectedWeek,
-  selectedYear,
-  schedule,
-  targetDateString,
-  guestSelections,
-  onShowToast,
-}: ManageSelectionsModalProps) {
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} variant="center" showCloseButton>
-      <div className="flex flex-col h-[85vh] max-h-[85vh] w-full max-w-2xl mx-auto text-text-primary font-sans p-4 sm:p-6 overflow-hidden">
-        <div className="shrink-0 mb-3 pb-2 border-b border-border text-left">
-          <h2 className="text-base sm:text-lg font-bold text-text-primary">
-            Manage Selections
-          </h2>
-          <p className="text-xs text-text-secondary mt-0.5">
-            Manage selections for week {selectedWeek} {selectedYear}
-          </p>
-        </div>
-
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <ManageSelectionsContent
-            selectedWeek={selectedWeek}
-            selectedYear={selectedYear}
-            schedule={schedule}
-            targetDateString={targetDateString}
-            guestSelections={guestSelections}
-            isModal
-            onClose={onClose}
-            onShowToast={onShowToast}
-          />
-        </div>
-      </div>
-    </Modal>
   );
 }
 
@@ -1122,4 +975,4 @@ export function ManageSelectionsPage() {
   );
 }
 
-export default ManageSelectionsModal;
+export default ManageSelectionsPage;

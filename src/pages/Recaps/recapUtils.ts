@@ -22,7 +22,7 @@ export interface RecapCardTheme {
  * - Health Conscious: red
  * - Heavy Eater: green
  * - Protein Lover: green
- * - Comfort Seeker: purple
+ * - Comfort Seeker: blue
  * - Balanced: blue
  */
 export const PERSONALITY_COLORS = {
@@ -32,7 +32,7 @@ export const PERSONALITY_COLORS = {
   HEALTH_CONSCIOUS: '#dc2626', // red
   HEAVY_EATER: '#16a34a', // green
   PROTEIN_LOVER: '#16a34a', // green
-  COMFORT_SEEKER: '#7c3aed', // purple
+  COMFORT_SEEKER: '#0284c7', // blue
   BALANCED: '#0284c7', // blue
 } as const;
 
@@ -135,10 +135,10 @@ export function getPersonalityTheme(personality?: TastePersonality | string | nu
 
     case 'COMFORT_SEEKER':
       return {
-        gradient: 'from-[#6d28d9] via-[#7c3aed] to-[#4c1d95]',
+        gradient: 'from-[#0369a1] via-[#0284c7] to-[#0c4a6e]',
         blendGradient:
-          'from-[#7c3aed]/25 via-surface/80 to-surface dark:from-[#7c3aed]/35 dark:via-surface/90 dark:to-surface',
-        badgeBg: 'text-purple-800 dark:text-purple-100',
+          'from-[#0284c7]/25 via-surface/80 to-surface dark:from-[#0284c7]/35 dark:via-surface/90 dark:to-surface',
+        badgeBg: 'text-sky-800 dark:text-sky-100',
         label: 'Comfort Seeker',
         primaryColor: PERSONALITY_COLORS.COMFORT_SEEKER,
       };

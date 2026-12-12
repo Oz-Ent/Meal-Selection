@@ -18,17 +18,15 @@ const CARD_DURATIONS: Partial<Record<RecapSlideCard['category'], number>> = {
   TOP_MEAL: 11000,
   OFFICE_CROWN: 9000,
   CONTRARIAN: 9500,
-  TASTE_TWIN: 9000,
-  TASTE_OPPOSITE: 8000,
+  TASTE_TWIN: 11000,
+  TASTE_OPPOSITE: 10000,
 };
 
 const INSIGHT_CONFIG: Record<InsightKind, SceneConfig> = {
-  'plate-wall': { duration: 10000, gated: false },
   // The game waits for all rounds, then lingers on the score
   'this-or-that': { duration: 4000, gated: true },
   weekdays: { duration: 11000, gated: false },
   calendar: { duration: 12000, gated: false },
-  fuel: { duration: 9000, gated: false },
   'first-last': { duration: 9000, gated: false },
 };
 
