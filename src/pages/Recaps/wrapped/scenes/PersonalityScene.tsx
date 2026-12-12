@@ -49,7 +49,7 @@ export function PersonalityScene({ slide, summary }: SceneProps) {
   };
 
   return (
-    <SceneShell palette={palette} testId="wrapped-scene-personality">
+    <SceneShell palette={palette} gradientActive={false} testId="wrapped-scene-personality">
       {/* Grey radial gradient behind the card */}
       <div
         aria-hidden="true"

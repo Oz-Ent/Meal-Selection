@@ -166,7 +166,12 @@ describe('WrappedPlayer with every card category', () => {
       fireEvent.click(screen.getByTestId(`recap-progress-segment-${i}`));
       const stage = screen.getByTestId('wrapped-stage');
       expect(stage).toHaveAttribute('data-scene', sceneName);
-      if (sceneName === 'intro' || sceneName === 'OFFICE_CROWN') {
+      if (
+        sceneName === 'intro' ||
+        sceneName === 'OFFICE_CROWN' ||
+        sceneName === 'PERSONALITY_MAP' ||
+        sceneName === 'PERSONALITY'
+      ) {
         expect(stage.querySelector('[data-testid="gradient-background-glow"]')).toBeNull();
       } else {
         expect(stage.querySelector('[data-testid="gradient-background-glow"]')).toHaveClass(
@@ -578,7 +583,7 @@ describe('meal photo resolver', () => {
   });
 
   it('collects emblems, SVGs, Waakye, and top 20 meals, gating let’s dig in until cached', async () => {
-    expect(RECAP_EMBLEM_ASSETS.length).toBe(11);
+    expect(RECAP_EMBLEM_ASSETS.length).toBe(8);
     expect(RECAP_SVG_ASSETS.length).toBe(4);
 
     const top20Meals = Array.from({ length: 24 }, (_, idx) =>
@@ -885,7 +890,6 @@ describe('history scenes', () => {
     expect(screen.getByTestId('gb-toggle')).toHaveAttribute('data-gradient-active', 'false');
     expect(screen.getByText('Content')).toBeInTheDocument();
     expect(screen.queryByTestId('gradient-background-glow')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('gradient-background-rim')).not.toBeInTheDocument();
 
     rerender(
       <GradientBackground active testId="gb-toggle">
@@ -894,7 +898,6 @@ describe('history scenes', () => {
     );
     expect(screen.getByTestId('gb-toggle')).toHaveAttribute('data-gradient-active', 'true');
     expect(screen.getByTestId('gradient-background-glow')).toBeInTheDocument();
-    expect(screen.getByTestId('gradient-background-rim')).toBeInTheDocument();
   });
 
   it('supports optional ember boolean and emberColors directly on GradientBackground', () => {

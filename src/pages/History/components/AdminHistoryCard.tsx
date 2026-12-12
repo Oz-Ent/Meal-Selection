@@ -162,7 +162,7 @@ export function AdminHistoryCard({ weekItem }: AdminHistoryCardProps) {
           variant='outline'
           icon={<Download size={13} />}
           onClick={() => {
-              exportWeeklyReportToPdf({
+              void exportWeeklyReportToPdf({
                 report: weekItem.selections,
                 titlePrefix: `Week ${weekItem.week} (${formatWeekDateRange(
                   weekItem.week,

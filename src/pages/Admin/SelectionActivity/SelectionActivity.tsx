@@ -331,7 +331,7 @@ export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}
     return list;
   }, [currentDayReport]);
 
-  const executeExport = (selectedDay: string): boolean => {
+  const executeExport = async (selectedDay: string): Promise<boolean> => {
     if (Object.keys(weeklyReport).length === 0) {
       setIsExportModalOpen(false);
       showToast('error', 'Something went wrong while exporting meal. Please try again.');
@@ -339,7 +339,7 @@ export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}
     }
 
     try {
-      exportWeeklyReportToPdf({
+      await exportWeeklyReportToPdf({
         report: weeklyReport,
         selectedDay,
         titlePrefix: 'Food Assignment Report',
@@ -355,11 +355,11 @@ export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}
   };
 
   const handleExportDay = () => {
-    executeExport(currentDay ? currentDay.day.toUpperCase() : 'ALL');
+    void executeExport(currentDay ? currentDay.day.toUpperCase() : 'ALL');
   };
 
   const handleExportWeek = async () => {
-    const exported = executeExport('ALL');
+    const exported = await executeExport('ALL');
     if (!exported) return;
 
     const targetWeek = scheduleQuery.data?.week ?? week;

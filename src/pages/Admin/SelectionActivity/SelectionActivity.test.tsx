@@ -280,8 +280,10 @@ describe('SelectionActivity (Food Assignment)', () => {
     );
   });
 
-  it('opens export modal and triggers PDF export for current day', () => {
-    const exportSpy = jest.spyOn(exportPdfModule, 'exportWeeklyReportToPdf').mockImplementation(() => {});
+  it('opens export modal and triggers PDF export for current day', async () => {
+    const exportSpy = jest
+      .spyOn(exportPdfModule, 'exportWeeklyReportToPdf')
+      .mockResolvedValue(undefined);
     renderComponent();
 
     const exportButton = screen.getByRole('button', { name: /export report/i });
@@ -299,13 +301,17 @@ describe('SelectionActivity (Food Assignment)', () => {
         titlePrefix: 'Food Assignment Report',
       }),
     );
-    expect(screen.getByText('Menu exported successfully.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Menu exported successfully.')).toBeInTheDocument();
+    });
     expect(mockSubmitWeekly).not.toHaveBeenCalled();
     exportSpy.mockRestore();
   });
 
   it('opens export modal and triggers PDF export for the week', async () => {
-    const exportSpy = jest.spyOn(exportPdfModule, 'exportWeeklyReportToPdf').mockImplementation(() => {});
+    const exportSpy = jest
+      .spyOn(exportPdfModule, 'exportWeeklyReportToPdf')
+      .mockResolvedValue(undefined);
     renderComponent();
 
     const exportButton = screen.getByRole('button', { name: /export report/i });
@@ -323,7 +329,9 @@ describe('SelectionActivity (Food Assignment)', () => {
         titlePrefix: 'Food Assignment Report',
       }),
     );
-    expect(screen.getByText('Menu exported successfully.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Menu exported successfully.')).toBeInTheDocument();
+    });
 
     await waitFor(() => {
       expect(mockSubmitWeekly).toHaveBeenCalledWith({

@@ -1,55 +1,46 @@
 @keyframes gb-pulse {
-  0%,
-  100% {
-    opacity: 0.65;
-    transform: translate3d(0, 6%, 0) scale(0.98, 0.92);
+  0% {
+    opacity: 0.52;
+    transform: translate3d(0, 8px, 0) scale(0.94, 0.84);
   }
   50% {
-    opacity: 1;
-    transform: translate3d(0, 0%, 0) scale(1.04, 1.08);
+    opacity: 0.88;
+    transform: translate3d(0, -4px, 0) scale(1.06, 1.14);
+  }
+  100% {
+    opacity: 0.62;
+    transform: translate3d(0, 4px, 0) scale(0.98, 0.92);
   }
 }
 
-@keyframes gb-orb-drift {
-  0%,
-  100% {
-    opacity: 0.72;
-    transform: translate3d(-3%, 4%, 0) scale(0.96);
+@keyframes gb-overlay-drift {
+  0% {
+    transform: translate3d(-14%, 6px, 0) scale(0.88, 0.9);
   }
   50% {
-    opacity: 1;
-    transform: translate3d(3%, -2%, 0) scale(1.08);
+    transform: translate3d(14%, -8px, 0) scale(1.14, 1.16);
   }
-}
-
-@keyframes gb-rim-pulse {
-  0%,
   100% {
-    opacity: 0.68;
-  }
-  50% {
-    opacity: 1;
+    transform: translate3d(-8%, 2px, 0) scale(0.96, 1.02);
   }
 }
 
 .gb-pulse {
   transform-origin: center bottom;
-  animation: gb-pulse 4.8s ease-in-out infinite;
+  will-change: transform, opacity;
+  animation: gb-pulse 8s ease-in-out infinite alternate;
 }
 
-.gb-orb-drift {
+.gb-overlay-drift {
   transform-origin: center bottom;
-  animation: gb-orb-drift 6.2s ease-in-out infinite;
-}
-
-.gb-rim-pulse {
-  animation: gb-rim-pulse 4.8s ease-in-out infinite;
+  will-change: transform;
+  animation: gb-overlay-drift 6.5s ease-in-out infinite alternate;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .gb-pulse,
-  .gb-orb-drift,
-  .gb-rim-pulse {
+  .gb-overlay-drift {
     animation: none;
+    will-change: auto;
   }
 }

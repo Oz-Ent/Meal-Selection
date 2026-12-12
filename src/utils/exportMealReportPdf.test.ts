@@ -27,7 +27,7 @@ describe('exportMealReportPdf utility', () => {
     expect(formatDay('DAY_OF_WEEK')).toBe('Day Of Week');
   });
 
-  it('exports weekly report to PDF with all days', () => {
+  it('exports weekly report to PDF with all days', async () => {
     const mockReport: WeeklyMealReport = {
       MONDAY: {
         total: 10,
@@ -59,7 +59,7 @@ describe('exportMealReportPdf utility', () => {
       },
     };
 
-    exportWeeklyReportToPdf({
+    await exportWeeklyReportToPdf({
       report: mockReport,
       selectedDay: 'ALL',
       titlePrefix: 'Weekly Meal Report',
@@ -79,7 +79,7 @@ describe('exportMealReportPdf utility', () => {
     );
   });
 
-  it('exports single day report when selectedDay is specified', () => {
+  it('exports single day report when selectedDay is specified', async () => {
     const mockReport: WeeklyMealReport = {
       MONDAY: {
         total: 10,
@@ -97,7 +97,7 @@ describe('exportMealReportPdf utility', () => {
       },
     };
 
-    exportWeeklyReportToPdf({
+    await exportWeeklyReportToPdf({
       report: mockReport,
       selectedDay: 'MONDAY',
     });

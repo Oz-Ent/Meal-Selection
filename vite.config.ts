@@ -88,4 +88,73 @@ export default defineConfig({
     react(),
     tailwindcss()
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalizedId = id.replace(/\\/g, '/');
+          if (!normalizedId.includes('node_modules')) return undefined;
+
+          if (
+            normalizedId.includes('/node_modules/react/') ||
+            normalizedId.includes('/node_modules/react-dom/') ||
+            normalizedId.includes('/node_modules/scheduler/') ||
+            normalizedId.includes('/node_modules/react-router') ||
+            normalizedId.includes('/node_modules/@remix-run/')
+          ) {
+            return 'react-vendor';
+          }
+          if (
+            normalizedId.includes('/node_modules/@mui/x-charts') ||
+            normalizedId.includes('/node_modules/@mui/x-internals') ||
+            normalizedId.includes('/node_modules/d3-') ||
+            normalizedId.includes('/node_modules/internmap/') ||
+            normalizedId.includes('/node_modules/robust-predicates/') ||
+            normalizedId.includes('/node_modules/delaunator/')
+          ) {
+            return 'mui-charts';
+          }
+          if (
+            normalizedId.includes('/node_modules/@mui/') ||
+            normalizedId.includes('/node_modules/@emotion/') ||
+            normalizedId.includes('/node_modules/@popperjs/')
+          ) {
+            return 'mui-core';
+          }
+          if (normalizedId.includes('/node_modules/jspdf-autotable')) {
+            return 'pdf-autotable';
+          }
+          if (
+            normalizedId.includes('/node_modules/canvg/') ||
+            normalizedId.includes('/node_modules/svg-pathdata/') ||
+            normalizedId.includes('/node_modules/rgbcolor/') ||
+            normalizedId.includes('/node_modules/stackblur-canvas/')
+          ) {
+            return 'canvg-vendor';
+          }
+          if (
+            normalizedId.includes('/node_modules/jspdf') ||
+            normalizedId.includes('/node_modules/fflate/') ||
+            normalizedId.includes('/node_modules/fast-png/') ||
+            normalizedId.includes('/node_modules/iobuffer/')
+          ) {
+            return 'pdf-vendor';
+          }
+          if (normalizedId.includes('/node_modules/swiper/')) {
+            return 'swiper-vendor';
+          }
+          if (
+            normalizedId.includes('/node_modules/@tanstack/') ||
+            normalizedId.includes('/node_modules/axios/')
+          ) {
+            return 'query-vendor';
+          }
+          if (normalizedId.includes('/node_modules/lucide-react/')) {
+            return 'icons-vendor';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });

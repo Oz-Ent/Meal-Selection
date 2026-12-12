@@ -9,7 +9,7 @@ export function PersonalityMapScene({ slide }: SceneProps) {
   const cohort = readCohort(slide);
 
   return (
-    <SceneShell palette={palette} testId="wrapped-scene-personality-map">
+    <SceneShell palette={palette} gradientActive={false} testId="wrapped-scene-personality-map">
       <div className="flex h-full min-h-0 w-full flex-1 flex-col items-center pt-16 sm:pt-20">
         <div className="shrink-0 px-4">
           <Kicker>The office palate map</Kicker>

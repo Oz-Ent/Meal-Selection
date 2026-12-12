@@ -1,5 +1,3 @@
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import type { WeeklyMealReport } from '../api/Services/MealSelectionServices';
 
 export const DAY_ORDER = [
@@ -25,11 +23,11 @@ export interface ExportWeeklyReportOptions {
   titlePrefix?: string;
 }
 
-export function exportWeeklyReportToPdf({
+export async function exportWeeklyReportToPdf({
   report,
   selectedDay = 'ALL',
   titlePrefix = 'Meal Selection Report',
-}: ExportWeeklyReportOptions): void {
+}: ExportWeeklyReportOptions): Promise<void> {
   const days = Object.entries(report).sort(
     ([firstDay], [secondDay]) => DAY_ORDER.indexOf(firstDay) - DAY_ORDER.indexOf(secondDay),
   );
@@ -39,6 +37,11 @@ export function exportWeeklyReportToPdf({
   if (selectedDays.length === 0) {
     return;
   }
+
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
 
   const doc = new jsPDF();
   const selectedDayLabel = selectedDay === 'ALL' ? 'All' : formatDay(selectedDay);
