@@ -90,7 +90,7 @@ export function UserActivities() {
   const menuDaysQuery = useMenuDaysQuery(menuId, {
     enabled: (isSelectionOpen || isAutoSelecting) && menuId > 0,
   });
-  const menuDays = menuDaysQuery?.data ?? [];
+  const menuDays = useMemo(() => menuDaysQuery?.data ?? [], [menuDaysQuery?.data]);
   const [isAutoSelectConfirmOpen, setIsAutoSelectConfirmOpen] = useState(false);
   const [isConfirmingAutoSelect, setIsConfirmingAutoSelect] = useState(false);
   const [autoSelectDisplayItems, setAutoSelectDisplayItems] = useState<
@@ -124,11 +124,19 @@ export function UserActivities() {
       }));
     }
 
+    type RawWeeklySelectionItem = WeeklyUserMealSelection & {
+      menuDay?: { day?: string };
+      dayName?: string;
+      day?: string;
+      dayMeal?: { meal?: { name?: string; imagePath?: string } };
+      meal?: { name?: string; imagePath?: string };
+    };
+
     const selectionsMap: Partial<Record<string, WeeklyUserMealSelection>> =
       rawData.mealSelections ??
       (Array.isArray(rawData)
         ? Object.fromEntries(
-            rawData.map((item: any) => [
+            (rawData as RawWeeklySelectionItem[]).map((item) => [
               (item.menuDay?.day || item.dayName || item.day || '').toUpperCase(),
               {
                 ...item,
@@ -209,18 +217,29 @@ export function UserActivities() {
       setIsAutoSelecting(true);
       try {
         const apiResult = await autoSelectMutation.mutateAsync(targetMenuId);
+        type AutoSelectRawItem = WeeklyUserMealSelection & {
+          dayMealId?: number;
+          menuDayId?: number;
+          menuDay?: { day?: string };
+          dayName?: string;
+          day?: string;
+        };
         const selections: Partial<
           Record<string, WeeklyUserMealSelection & { dayMealId?: number; menuDayId?: number }>
-        > =
-          (apiResult as any)?.mealSelections ??
-          (Array.isArray(apiResult)
-            ? Object.fromEntries(
-                apiResult.map((i: any) => [
-                  (i.menuDay?.day || i.dayName || i.day || '').toUpperCase(),
-                  i,
-                ]),
-              )
-            : (apiResult as any));
+        > = Array.isArray(apiResult)
+          ? Object.fromEntries(
+              (apiResult as AutoSelectRawItem[]).map((i) => [
+                (i.menuDay?.day || i.dayName || i.day || '').toUpperCase(),
+                i,
+              ]),
+            )
+          : ((
+              apiResult as
+                | { mealSelections?: Partial<Record<string, AutoSelectRawItem>> }
+                | undefined
+            )?.mealSelections ??
+              (apiResult as Partial<Record<string, AutoSelectRawItem>> | undefined) ??
+              {});
 
         const parsedByDayName: Record<string, AutoSelectedDayMeta> = {};
         const parsedByDayId: Record<number, DaySelectionValue> = {};

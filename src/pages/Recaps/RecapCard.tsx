@@ -22,7 +22,7 @@ import { TopMealBadge } from './badges/TopMealBadge';
 
 export { OverviewBadge, TasteTwinBadge, PersonalityBadges, TopMealBadge };
 
-export const CATEGORY_BADGE_IMAGES: Partial<Record<RecapCardCategory, string>> = {
+const CATEGORY_BADGE_IMAGES: Partial<Record<RecapCardCategory, string>> = {
   LOYALTY: LoyaltyBadgeImg,
   SPICE: SpiceMeterBadgeImg,
   EXPLORER: ExplorerBadgeImg,

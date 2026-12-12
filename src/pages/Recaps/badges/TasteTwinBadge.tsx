@@ -9,7 +9,7 @@ export interface TasteTwinBadgeProps {
 /**
  * Extracts only the first two initials from a name (e.g. "Kwame Mensah" -> "KM", "Sarah" -> "S").
  */
-export function extractInitials(name?: string | null): string {
+function extractInitials(name?: string | null): string {
   if (!name) return 'TT';
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'TT';
