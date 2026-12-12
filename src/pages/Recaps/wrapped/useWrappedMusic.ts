@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getCachedRecapAudioUrl } from './personalityMusic';
+import { getCachedRecapAudioUrl, isRecapAudioUnavailable } from './personalityMusic';
 
 const TARGET_VOLUME = 0.45;
 const INITIAL_FADE_IN_MS = 1800;
@@ -14,6 +14,7 @@ function easeInOutSine(t: number): number {
 }
 
 function clampVolume(value: number): number {
+  if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(1, value));
 }
 
@@ -21,7 +22,7 @@ const isUnmockedJsdomAudio = (audio: HTMLAudioElement) =>
   isJsdomEnv() && typeof HTMLAudioElement !== 'undefined' && audio instanceof HTMLAudioElement;
 
 function fadeOutAndDispose(audio: HTMLAudioElement, durationMs: number) {
-  if (audio.paused || audio.volume <= 0.01 || isUnmockedJsdomAudio(audio)) {
+  if (audio.paused || audio.volume <= 0.01 || audio.error || isUnmockedJsdomAudio(audio)) {
     try {
       if (!isUnmockedJsdomAudio(audio)) audio.pause();
       audio.removeAttribute('src');
@@ -37,7 +38,11 @@ function fadeOutAndDispose(audio: HTMLAudioElement, durationMs: number) {
   const step = () => {
     const elapsed = performance.now() - startTime;
     const progress = Math.min(1, elapsed / durationMs);
-    audio.volume = clampVolume(startVol * (1 - easeInOutSine(progress)));
+    try {
+      audio.volume = clampVolume(startVol * (1 - easeInOutSine(progress)));
+    } catch {
+      return;
+    }
 
     if (progress < 1) {
       window.requestAnimationFrame(step);
@@ -68,6 +73,7 @@ export function useWrappedMusic({ musicUrl, preparing, paused }: UseWrappedMusic
   const rafRef = useRef<number | null>(null);
   const hasStartedOnceRef = useRef(false);
   const blockedByAutoplayRef = useRef(false);
+  const mediaFailedRef = useRef(false);
   const shouldPlayRef = useRef(false);
 
   const shouldPlay = !preparing && !paused && !muted;
@@ -120,18 +126,51 @@ export function useWrappedMusic({ musicUrl, preparing, paused }: UseWrappedMusic
 
   // Create and manage the audio element once ready, preferring the in-memory cached blob URL
   useEffect(() => {
-    if (preparing || typeof Audio === 'undefined' || !musicUrl) return;
+    if (
+      preparing ||
+      typeof Audio === 'undefined' ||
+      !musicUrl ||
+      isRecapAudioUnavailable(musicUrl)
+    ) {
+      return;
+    }
 
     const playbackSrc = getCachedRecapAudioUrl(musicUrl) ?? musicUrl;
-    const audio = new Audio(playbackSrc);
+    let audio: HTMLAudioElement;
+    try {
+      audio = new Audio(playbackSrc);
+    } catch {
+      return;
+    }
+
     audio.loop = true;
     audio.preload = 'auto';
     audio.volume = 0;
     audioRef.current = audio;
     hasStartedOnceRef.current = false;
     blockedByAutoplayRef.current = false;
+    mediaFailedRef.current = false;
+
+    const handleMediaError = () => {
+      mediaFailedRef.current = true;
+      blockedByAutoplayRef.current = false;
+      cancelFade();
+      try {
+        audio.volume = 0;
+        if (!isUnmockedJsdomAudio(audio)) audio.pause();
+      } catch {
+        /* ignore audio error cleanup */
+      }
+    };
+
+    if (typeof audio.addEventListener === 'function') {
+      audio.addEventListener('error', handleMediaError);
+    }
 
     return () => {
+      if (typeof audio.removeEventListener === 'function') {
+        audio.removeEventListener('error', handleMediaError);
+      }
       cancelFade();
       if (audioRef.current === audio) {
         audioRef.current = null;
@@ -142,7 +181,15 @@ export function useWrappedMusic({ musicUrl, preparing, paused }: UseWrappedMusic
 
   const startPlaybackWithFade = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !shouldPlayRef.current || isUnmockedJsdomAudio(audio)) return;
+    if (
+      !audio ||
+      !shouldPlayRef.current ||
+      mediaFailedRef.current ||
+      audio.error ||
+      isUnmockedJsdomAudio(audio)
+    ) {
+      return;
+    }
 
     const fadeDuration = hasStartedOnceRef.current ? RESUME_FADE_IN_MS : INITIAL_FADE_IN_MS;
     try {
@@ -150,12 +197,24 @@ export function useWrappedMusic({ musicUrl, preparing, paused }: UseWrappedMusic
       if (playResult && typeof playResult.then === 'function') {
         void playResult
           .then(() => {
-            if (!shouldPlayRef.current || audioRef.current !== audio) return;
+            if (!shouldPlayRef.current || mediaFailedRef.current || audioRef.current !== audio) {
+              return;
+            }
             blockedByAutoplayRef.current = false;
             hasStartedOnceRef.current = true;
             rampVolume(audio, TARGET_VOLUME, fadeDuration);
           })
-          .catch(() => {
+          .catch((err: unknown) => {
+            const errName =
+              typeof err === 'object' && err !== null && 'name' in err
+                ? String((err as { name: unknown }).name)
+                : '';
+            if (errName === 'NotSupportedError' || audio.error) {
+              mediaFailedRef.current = true;
+              blockedByAutoplayRef.current = false;
+              cancelFade();
+              return;
+            }
             blockedByAutoplayRef.current = true;
           });
       } else {
@@ -164,9 +223,10 @@ export function useWrappedMusic({ musicUrl, preparing, paused }: UseWrappedMusic
         rampVolume(audio, TARGET_VOLUME, fadeDuration);
       }
     } catch {
-      blockedByAutoplayRef.current = true;
+      blockedByAutoplayRef.current = false;
+      mediaFailedRef.current = true;
     }
-  }, [rampVolume]);
+  }, [cancelFade, rampVolume]);
 
   // Synchronize playback & fade in/out with preparing/paused/muted state
   useEffect(() => {

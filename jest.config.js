@@ -31,6 +31,8 @@ export default {
     '!src/setupTests.ts',
     '!src/utils/misc/config.ts',
     '!src/utils/misc/config.jest.ts',
+    '!src/assets/misc/miscMedia.ts',
+    '!src/assets/misc/miscMedia.jest.ts',
     '!src/api/**',
     '!src/pages/**',
     '!src/**/interfaces/**',
