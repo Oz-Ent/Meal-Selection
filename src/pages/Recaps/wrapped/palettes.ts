@@ -165,14 +165,6 @@ export function getCategoryPalette(category: RecapCardCategory): ScenePalette {
 
 /** Rooms for the history-powered scenes */
 export const INSIGHT_PALETTES = {
-  'plate-wall': {
-    bg: BRAND.darkBase,
-    ink: BRAND.cream,
-    accent: '#FB923C',
-    muted: 'rgba(247, 243, 232, 0.68)',
-    gradient: ['#C2410C', '#FB923C', BRAND.plantain],
-    weave: [BRAND.pepper, '#2A1606', BRAND.leaf, BRAND.plantain],
-  },
   'this-or-that': {
     bg: BRAND.darkBase,
     ink: '#F8FAFC',

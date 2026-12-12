@@ -1,47 +1,52 @@
+import { lazy, type ReactNode } from 'react';
 import { createBrowserRouter, Outlet } from 'react-router-dom';
 import MasterLayout from '../layouts/MasterLayout/MasterLayout';
 import NotFoundPage from '../pages/NotFound/NotFound';
 import Welcome from '../pages/Auth/Welcome';
 import Login from '../pages/Auth/Login/Login';
-import SelectMealPage from '../pages/SelectMeal/SelectMeal';
-import { Activities } from '../pages/Admin/Activities';
 import { UserActivities } from '../pages/User/Activities';
-import { Menu } from '../pages/Admin/Menu/Menu';
-import { AddMenu } from '../pages/Admin/Menu/AddMenu';
-import { EditMenu } from '../pages/Admin/Menu/EditMenu';
-import { Meal } from '../pages/Admin/Meal/Meal';
-import { EditMeal } from '../pages/Admin/Meal/EditMeal';
 import { ProtectedRoute } from '../pages/Auth/ProtectedRoutes/ProtectedRoute';
-import Signup from '../pages/Auth/Signup/Signup';
-import { ForgotPassword } from '../pages/Auth/ForgotPassword/ForgotPassword';
-import { ResetEmail } from '../pages/Auth/ForgotPassword/ResetEmail/ResetEmail';
-import { OtpVerification } from '../pages/Auth/ForgotPassword/OtpVerification/OtpVerification';
-import { ResetPassword } from '../pages/Auth/ForgotPassword/ResetPassword/ResetPassword';
-import { ResetSuccess } from '../pages/Auth/ForgotPassword/ResetSuccess/ResetSuccess';
 import { AdminProtectedRoute } from '../pages/Auth/ProtectedRoutes/AdminProtectedRoute/AdminProtectedRoute';
 import { RouteProtector } from '../pages/Auth/ProtectedRoutes/RouteProtector';
 import { Role } from '../utils/Enums/Roles';
 import { ActivitiesRedirect } from '../pages/Auth/ProtectedRoutes/ActivitiesRedirect/ActivitiesRedirect';
-import { SelectionActivity } from '../pages/Admin/SelectionActivity/SelectionActivity';
-import { PresetMeals } from '../pages/Preset/PresetMeals';
-import { PresetBuilder } from '../pages/Preset/PresetBuilder';
-import { PresetDetail } from '../pages/Preset/PresetDetail';
-import { MarkHolidays } from '../pages/Admin/Holidays/MarkHolidays';
-import { SelectionStatus } from '../pages/Admin/SelectionStatus/SelectionStatus';
-import { ManageSelectionsPage } from '../pages/Admin/SelectionStatus/ManageSelectionsPage';
-import { UserManagement } from '../pages/Admin/UserManagement/UserManagement';
-import { Budgets } from '../pages/Admin/Budgets/Budgets';
-import { Analytics } from '../pages/Admin/Analytics/Analytics';
-import { Account } from '../pages/Account/Account';
-import { AccountLayout } from '../pages/Account/AccountContext';
-import { History } from '../pages/History/History';
-import { Recaps } from '../pages/Recaps/Recaps';
-import { RecapsHub } from '../pages/Recaps/RecapsHub';
 import { globalActiveDayIndex } from '../utils/dateHelpers';
-import AccountProfileCard from '../pages/Account/components/AccountProfileCard';
-import { AccountPreferencesCard } from '../pages/Account/components/AccountPreferencesCard';
-import { AccountSecurityCard } from '../pages/Account/components/AccountSecurityCard';
-import UserPreferencesCard from '../pages/Account/components/UserPreferencesCard';
+import { RouteSuspense } from './RouteSuspense';
+
+const withSuspense = (element: ReactNode) => <RouteSuspense>{element}</RouteSuspense>;
+
+const SelectMealPage = lazy(() => import('../pages/SelectMeal/SelectMeal'));
+const Activities = lazy(() => import('../pages/Admin/Activities').then((m) => ({ default: m.Activities })));
+const Menu = lazy(() => import('../pages/Admin/Menu/Menu').then((m) => ({ default: m.Menu })));
+const AddMenu = lazy(() => import('../pages/Admin/Menu/AddMenu').then((m) => ({ default: m.AddMenu })));
+const EditMenu = lazy(() => import('../pages/Admin/Menu/EditMenu').then((m) => ({ default: m.EditMenu })));
+const Meal = lazy(() => import('../pages/Admin/Meal/Meal').then((m) => ({ default: m.Meal })));
+const EditMeal = lazy(() => import('../pages/Admin/Meal/EditMeal').then((m) => ({ default: m.EditMeal })));
+const Signup = lazy(() => import('../pages/Auth/Signup/Signup'));
+const ForgotPassword = lazy(() => import('../pages/Auth/ForgotPassword/ForgotPassword').then((m) => ({ default: m.ForgotPassword })));
+const ResetEmail = lazy(() => import('../pages/Auth/ForgotPassword/ResetEmail/ResetEmail').then((m) => ({ default: m.ResetEmail })));
+const OtpVerification = lazy(() => import('../pages/Auth/ForgotPassword/OtpVerification/OtpVerification').then((m) => ({ default: m.OtpVerification })));
+const ResetPassword = lazy(() => import('../pages/Auth/ForgotPassword/ResetPassword/ResetPassword').then((m) => ({ default: m.ResetPassword })));
+const ResetSuccess = lazy(() => import('../pages/Auth/ForgotPassword/ResetSuccess/ResetSuccess').then((m) => ({ default: m.ResetSuccess })));
+const SelectionActivity = lazy(() => import('../pages/Admin/SelectionActivity/SelectionActivity').then((m) => ({ default: m.SelectionActivity })));
+const PresetMeals = lazy(() => import('../pages/Preset/PresetMeals').then((m) => ({ default: m.PresetMeals })));
+const PresetBuilder = lazy(() => import('../pages/Preset/PresetBuilder').then((m) => ({ default: m.PresetBuilder })));
+const PresetDetail = lazy(() => import('../pages/Preset/PresetDetail').then((m) => ({ default: m.PresetDetail })));
+const MarkHolidays = lazy(() => import('../pages/Admin/Holidays/MarkHolidays').then((m) => ({ default: m.MarkHolidays })));
+const SelectionStatus = lazy(() => import('../pages/Admin/SelectionStatus/SelectionStatus').then((m) => ({ default: m.SelectionStatus })));
+const ManageSelectionsPage = lazy(() => import('../pages/Admin/SelectionStatus/ManageSelectionsPage').then((m) => ({ default: m.ManageSelectionsPage })));
+const UserManagement = lazy(() => import('../pages/Admin/UserManagement/UserManagement').then((m) => ({ default: m.UserManagement })));
+const Budgets = lazy(() => import('../pages/Admin/Budgets/Budgets').then((m) => ({ default: m.Budgets })));
+const Analytics = lazy(() => import('../pages/Admin/Analytics/Analytics').then((m) => ({ default: m.Analytics })));
+const Account = lazy(() => import('../pages/Account/Account').then((m) => ({ default: m.Account })));
+const AccountLayout = lazy(() => import('../pages/Account/AccountContext').then((m) => ({ default: m.AccountLayout })));
+const History = lazy(() => import('../pages/History/History').then((m) => ({ default: m.History })));
+const Recaps = lazy(() => import('../pages/Recaps/Recaps').then((m) => ({ default: m.Recaps })));
+const RecapsHub = lazy(() => import('../pages/Recaps/RecapsHub').then((m) => ({ default: m.RecapsHub })));
+const AccountProfileCard = lazy(() => import('../pages/Account/components/AccountProfileCard'));
+const AccountPreferencesCard = lazy(() => import('../pages/Account/components/AccountPreferencesCard').then((m) => ({ default: m.AccountPreferencesCard })));
+const AccountSecurityCard = lazy(() => import('../pages/Account/components/AccountSecurityCard').then((m) => ({ default: m.AccountSecurityCard })));
+const UserPreferencesCard = lazy(() => import('../pages/Account/components/UserPreferencesCard'));
 
 const defaultStartingIndex = globalActiveDayIndex >= 0 ? globalActiveDayIndex : undefined;
 
@@ -56,33 +61,35 @@ export const routes = [
   },
   {
     path: '/signup',
-    element: <Signup />,
+    element: withSuspense(<Signup />),
   },
   {
     path: '/forgot-password',
-    element: <ForgotPassword />,
+    element: withSuspense(<ForgotPassword />),
   },
   {
     path: '/forgot-password/email',
-    element: <ResetEmail />,
+    element: withSuspense(<ResetEmail />),
   },
   {
     path: '/forgot-password/otp',
-    element: <OtpVerification />,
+    element: withSuspense(<OtpVerification />),
   },
   {
     path: '/forgot-password/reset',
-    element: <ResetPassword />,
+    element: withSuspense(<ResetPassword />),
   },
   {
     path: '/forgot-password/success',
-    element: <ResetSuccess />,
+    element: withSuspense(<ResetSuccess />),
   },
   {
     path: '/',
     element: (
       <ProtectedRoute>
-        <MasterLayout />
+        <RouteSuspense>
+          <MasterLayout />
+        </RouteSuspense>
       </ProtectedRoute>
     ),
     errorElement: <NotFoundPage />,

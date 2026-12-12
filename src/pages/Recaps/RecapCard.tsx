@@ -12,7 +12,6 @@ import {
   type RecapCardTheme,
 } from './recapUtils';
 import LoyaltyBadgeImg from '../../assets/recap/Loyalty.webp';
-import SpiceMeterBadgeImg from '../../assets/recap/SpiceMeter.webp';
 import ExplorerBadgeImg from '../../assets/recap/ExplorerProfile.webp';
 import SwallowProfileBadgeImg from '../../assets/recap/SwallowProfileBadge.webp';
 import { OverviewBadge } from './badges/OverviewBadge';
@@ -24,7 +23,7 @@ export { OverviewBadge, TasteTwinBadge, PersonalityBadges, TopMealBadge };
 
 const CATEGORY_BADGE_IMAGES: Partial<Record<RecapCardCategory, string>> = {
   LOYALTY: LoyaltyBadgeImg,
-  SPICE: SpiceMeterBadgeImg,
+  SPICE: LoyaltyBadgeImg,
   EXPLORER: ExplorerBadgeImg,
   SWALLOW: SwallowProfileBadgeImg,
   OFFICE_CROWN: LoyaltyBadgeImg,
