@@ -84,6 +84,24 @@ describe('Weekly Meal Selection Integration Tests', () => {
           isActive: true,
           meal: { id: 3, name: 'Banku & Tilapia', imagePath: '' },
         },
+        {
+          id: 3001,
+          menuDayId: 300,
+          isActive: true,
+          meal: { id: 4, name: 'Fufu & Goat Soup', imagePath: '' },
+        },
+        {
+          id: 4001,
+          menuDayId: 400,
+          isActive: true,
+          meal: { id: 5, name: 'Fried Rice & Chicken', imagePath: '' },
+        },
+        {
+          id: 5001,
+          menuDayId: 500,
+          isActive: true,
+          meal: { id: 6, name: 'Omo Tuo & Groundnut Soup', imagePath: '' },
+        },
       ],
     }).as('getMenuMeals');
 
@@ -145,6 +163,8 @@ describe('Weekly Meal Selection Integration Tests', () => {
   it('allows switching days and choosing meals', () => {
     cy.visit('/select-meal');
     cy.wait('@getSchedule');
+    cy.wait('@getMenuDays');
+    cy.wait('@getMenuMeals');
 
     // Choose first meal option
     cy.get('button[role="radio"]').first().should('exist').click({ force: true });
