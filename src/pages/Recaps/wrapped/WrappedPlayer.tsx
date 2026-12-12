@@ -7,7 +7,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
 import type { RecapSlideCard } from '../../../api/Services/TasteProfileServices';
 import { SceneRenderer } from './scenes';
 import { getSceneConfig } from './scenes/sceneConfig';
@@ -23,6 +23,8 @@ import {
   prefetchRecapAssets,
   type MealImageResolver,
 } from './mealImages';
+import { prefetchRecapAudio, resolveRecapMusicUrl } from './personalityMusic';
+import { useWrappedMusic } from './useWrappedMusic';
 import './wrapped.css';
 
 const TICK_MS = 100;
@@ -116,6 +118,8 @@ export interface WrappedPlayerProps {
   isLoading?: boolean;
   /** Optional custom async preloader override (primarily for testing). */
   preloadAssets?: (urls: string[]) => Promise<void>;
+  /** Optional background track URL override (defaults to the viewer's personality track). */
+  musicUrl?: string | null;
 }
 
 const isJsdom = () =>
@@ -131,6 +135,7 @@ export function WrappedPlayer({
   history = null,
   isLoading = false,
   preloadAssets,
+  musicUrl: explicitMusicUrl,
 }: WrappedPlayerProps) {
   const summary = useMemo(
     () => buildSummary(cards, year, userName, history),
@@ -141,7 +146,11 @@ export function WrappedPlayer({
     () => collectRecapWarmUrls(cards, history, resolveMealImage),
     [cards, history, resolveMealImage],
   );
-  const warmKey = isLoading ? '__loading__' : warmUrls.join('|');
+  const musicUrl = useMemo(
+    () => resolveRecapMusicUrl(summary.personalityKey, explicitMusicUrl),
+    [explicitMusicUrl, summary.personalityKey],
+  );
+  const warmKey = isLoading ? '__loading__' : [...warmUrls, musicUrl].join('|');
 
   const [loadedWarmKey, setLoadedWarmKey] = useState<string | null>(null);
   const syncReady = !isLoading && isJsdom() && !preloadAssets;
@@ -161,6 +170,8 @@ export function WrappedPlayer({
   const unlocked = !config.gated || unlockedIndex === index;
   const running = !preparing && autoAdvance && !paused && unlocked && index < last;
 
+  const { muted, toggleMute } = useWrappedMusic({ musicUrl, preparing, paused });
+
   const goTo = useCallback(
     (target: number) => {
       if (preparing && target > 0) return;
@@ -179,23 +190,24 @@ export function WrappedPlayer({
   const unlock = useCallback(() => setUnlockedIndex(index), [index]);
   const replay = useCallback(() => goTo(0), [goTo]);
 
-  // Prefetch and cache all emblems, SVGs, Waakye, and the user's top 20 meal images before starting
+  // Once the wrap arrives from the server, prefetch emblems, SVGs, Waakye, top 20 meals, and the personality music track into memory
   useEffect(() => {
+    if (isLoading) return;
     const run = preloadAssets ?? prefetchRecapAssets;
     if (syncReady) {
-      void run(warmUrls);
+      void Promise.all([run(warmUrls), prefetchRecapAudio(musicUrl)]);
       return;
     }
     let active = true;
-    void run(warmUrls).then(() => {
-      if (active && !isLoading) {
+    void Promise.all([run(warmUrls), prefetchRecapAudio(musicUrl)]).then(() => {
+      if (active) {
         setLoadedWarmKey(warmKey);
       }
     });
     return () => {
       active = false;
     };
-  }, [isLoading, preloadAssets, syncReady, warmKey, warmUrls]);
+  }, [isLoading, musicUrl, preloadAssets, syncReady, warmKey, warmUrls]);
 
   // Lock page scroll while the story is open
   useEffect(() => {
@@ -351,6 +363,15 @@ export function WrappedPlayer({
                   <span />
                 )}
                 <div className="pointer-events-auto flex items-center gap-1" data-interactive>
+                  <button
+                    type="button"
+                    aria-label={muted ? 'Unmute background music' : 'Mute background music'}
+                    data-testid="wrapped-mute"
+                    onClick={toggleMute}
+                    className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
+                  >
+                    {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                  </button>
                   <button
                     type="button"
                     aria-label={paused ? 'Play' : 'Pause'}

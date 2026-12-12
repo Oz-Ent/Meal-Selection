@@ -15,6 +15,11 @@ import {
 } from './wrappedData';
 import { getSceneConfig, isOverviewGuessable } from './scenes/sceneConfig';
 import {
+  DEFAULT_RECAP_MUSIC_URL,
+  PERSONALITY_MUSIC_URLS,
+  resolveRecapMusicUrl,
+} from './personalityMusic';
+import {
   RECAP_EMBLEM_ASSETS,
   RECAP_SVG_ASSETS,
   buildMealImageResolver,
@@ -921,5 +926,70 @@ describe('history scenes', () => {
     polygons.forEach((poly) => {
       expect(customColors).toContain(poly.getAttribute('fill'));
     });
+  });
+
+  it('maps each personality type to a URL, loads music when wrapped is ready, and toggles mute cleanly', () => {
+    expect(resolveRecapMusicUrl('EXPLORER')).toBe(PERSONALITY_MUSIC_URLS.EXPLORER);
+    expect(resolveRecapMusicUrl('SPICE_CHASER')).toBe(PERSONALITY_MUSIC_URLS.SPICE_CHASER);
+    expect(resolveRecapMusicUrl(null)).toBe(DEFAULT_RECAP_MUSIC_URL);
+    expect(resolveRecapMusicUrl('LOYALIST', 'https://cdn.test/custom.mp3')).toBe(
+      'https://cdn.test/custom.mp3',
+    );
+
+    const playMock = jest.fn().mockResolvedValue(undefined);
+    const pauseMock = jest.fn();
+    const createdAudios: Array<{ src: string; loop: boolean; volume: number }> = [];
+    const OriginalAudio = window.Audio;
+
+    class MockAudio {
+      src: string;
+      loop = false;
+      preload = '';
+      volume = 1;
+      paused = true;
+      constructor(src: string) {
+        this.src = src;
+        createdAudios.push(this);
+      }
+      play = () => {
+        this.paused = false;
+        return playMock();
+      };
+      pause = () => {
+        this.paused = true;
+        pauseMock();
+      };
+      removeAttribute = jest.fn();
+    }
+
+    window.Audio = MockAudio as unknown as typeof Audio;
+    try {
+      const { unmount } = render(
+        <WrappedPlayer
+          cards={DEMO_RECAP.cards}
+          year={2026}
+          userName="Kwame Mensah"
+          onClose={jest.fn()}
+          autoAdvance={false}
+        />,
+      );
+
+      expect(createdAudios).toHaveLength(1);
+      expect(createdAudios[0].loop).toBe(true);
+      expect(createdAudios[0].src).toBe(PERSONALITY_MUSIC_URLS.LOYALIST);
+      expect(playMock).toHaveBeenCalledTimes(1);
+
+      const muteBtn = screen.getByTestId('wrapped-mute');
+      expect(muteBtn).toHaveAttribute('aria-label', 'Mute background music');
+      fireEvent.click(muteBtn);
+      expect(muteBtn).toHaveAttribute('aria-label', 'Unmute background music');
+      expect(pauseMock).toHaveBeenCalled();
+
+      unmount();
+    } finally {
+      window.Audio = OriginalAudio;
+    }
+
+    expect(getSceneConfig({ kind: 'intro', id: 'intro' }).duration).toBe(8000);
   });
 });
