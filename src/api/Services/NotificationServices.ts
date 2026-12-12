@@ -47,8 +47,8 @@ export const notificationService = {
     return response.data;
   },
 
-  customNotify: async (data: CustomNotifyPayload): Promise<{ message: string; results?: any }> => {
-    const response = await apiClient.post<{ message: string; results?: any }>('/notifications/custom-notify', {
+  customNotify: async (data: CustomNotifyPayload): Promise<{ message: string; results?: unknown }> => {
+    const response = await apiClient.post<{ message: string; results?: unknown }>('/notifications/custom-notify', {
       type: 'MEAL_UNSELECTED_REMINDER',
       ...data,
     });

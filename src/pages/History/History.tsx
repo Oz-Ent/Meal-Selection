@@ -26,7 +26,6 @@ import { HistoryFilterPanel } from './components/HistoryFilterPanel';
 import { UserHistoryCard } from './components/UserHistoryCard';
 import { AdminHistoryCard } from './components/AdminHistoryCard';
 import { SavePresetModal } from './components/SavePresetModal';
-import ScrollArea from '../../components/ScrollArea/ScrollArea';
 
 export function History() {
   const { profile } = useAuth();

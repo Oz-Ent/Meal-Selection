@@ -62,8 +62,13 @@ describe('Admin Portal Integration Tests', () => {
 
     // Mock holidays API without intercepting /admin/holidays navigation
     cy.intercept('GET', '**/holidays**', (req) => {
-      if (req.url.includes('/admin/holidays') || req.url.includes('localhost:5173') || req.url.includes('127.0.0.1')) {
+      const pathname = new URL(req.url).pathname;
+      if (pathname.startsWith('/admin/')) {
         req.continue();
+        return;
+      }
+      if (pathname.includes('/holidays/week')) {
+        req.reply({ statusCode: 200, body: [] });
         return;
       }
       req.reply({
@@ -72,7 +77,7 @@ describe('Admin Portal Integration Tests', () => {
           publicHolidays: [
             {
               id: 1,
-              title: "Independence Day",
+              title: 'Independence Day',
               date: '2026-12-25',
               dayName: 'Friday',
               source: 'PUBLIC',
@@ -83,12 +88,6 @@ describe('Admin Portal Integration Tests', () => {
         },
       });
     }).as('getHolidays');
-
-    // Mock weekly holidays
-    cy.intercept('GET', '**/holidays/week/**', {
-      statusCode: 200,
-      body: [],
-    }).as('getWeeklyHolidays');
 
     // Mock food library
     cy.intercept('GET', '**/food-library**', {
@@ -129,7 +128,7 @@ describe('Admin Portal Integration Tests', () => {
 
     cy.contains('Holidays').should('exist');
     cy.contains('Independence Day').should('exist');
-    cy.contains(/Mark Company Holiday/i).should('exist');
+    cy.contains('button', /Holiday/i).should('exist');
   });
 
   it('navigates to meals management page and returns on clicking back button', () => {

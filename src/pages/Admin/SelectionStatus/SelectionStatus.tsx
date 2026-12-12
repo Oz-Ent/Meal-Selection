@@ -113,16 +113,27 @@ export function SelectionStatus() {
   const [activeAutoSelectUser, setActiveAutoSelectUser] = useState<User | null>(null);
   const [isAutoSelectConfirmOpen, setIsAutoSelectConfirmOpen] = useState(false);
   const [isConfirmingAutoSelect, setIsConfirmingAutoSelect] = useState(false);
+interface AutoSelectedDayEntry {
+  dayMealId?: number | null;
+  mealID?: number | null;
+  mealName: string;
+  mealImagePath?: string | null;
+  calories?: number | null;
+  selectionType?: WeeklySelectionItemDisplay['selectionType'];
+}
+
+type AutoSelectDaySelectionValue = number | 'HOLIDAY' | 'UNAVAILABLE';
+
   const [autoSelectDisplayItems, setAutoSelectDisplayItems] = useState<WeeklySelectionItemDisplay[]>([]);
-  const [autoSelectedByDayId, setAutoSelectedByDayId] = useState<Record<number, any>>({});
-  const [autoSelectedByDayName, setAutoSelectedByDayName] = useState<Record<string, any>>({});
+  const [autoSelectedByDayId, setAutoSelectedByDayId] = useState<Record<number, AutoSelectDaySelectionValue>>({});
+  const [autoSelectedByDayName, setAutoSelectedByDayName] = useState<Record<string, AutoSelectedDayEntry>>({});
   const [savedAutoSelectionsByUser, setSavedAutoSelectionsByUser] = useState<
     Record<
       number,
       {
         displayItems: WeeklySelectionItemDisplay[];
-        dayIdMap: Record<number, any>;
-        dayNameMap: Record<string, any>;
+        dayIdMap: Record<number, AutoSelectDaySelectionValue>;
+        dayNameMap: Record<string, AutoSelectedDayEntry>;
       }
     >
   >({});
@@ -503,8 +514,8 @@ export function SelectionStatus() {
         .filter((d): d is string => Boolean(d)),
     );
 
-    const parsedByDayName: Record<string, any> = {};
-    const parsedByDayId: Record<number, any> = {};
+    const parsedByDayName: Record<string, AutoSelectedDayEntry> = {};
+    const parsedByDayId: Record<number, AutoSelectDaySelectionValue> = {};
 
     const applyAutoSelectItem = (item: AutoSelectMealItem, explicitDayKey?: string) => {
       const mDayId = item.menuDayId ?? item.menuDay?.id;

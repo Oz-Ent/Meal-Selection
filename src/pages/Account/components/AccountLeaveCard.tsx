@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import {
   CalendarDays,
   Clock,
@@ -17,7 +18,7 @@ import StatCard from '../../../components/StatCard/StatCard';
 import Button from '../../../components/Button/Button';
 import { CalendarPicker } from '../../../components/CalendarPicker/CalendarPicker';
 import { BottomToast, type ToastType } from '../../../components/BottomToast/BottomToast';
-import { useAuth } from '../../Auth/useAuth/useAuth';
+import { AuthContext } from '../../Auth/AuthContext/AuthContext';
 import { useCreateUserLeaveMutation } from '../../../api/useApiQueries';
 import { formatDate } from '../../../utils/dateHelpers';
 
@@ -54,26 +55,40 @@ interface AccountLeaveCardProps {
   variant?: 'card' | 'section';
 }
 
-export const AccountLeaveCard = ({
+interface AccountLeaveCardViewProps extends AccountLeaveCardProps {
+  currentUser: { id: number; name?: string } | null;
+  mutateLeaveAsync?: ReturnType<typeof useCreateUserLeaveMutation>['mutateAsync'];
+}
+
+export const AccountLeaveCard = (props: AccountLeaveCardProps) => {
+  const auth = useContext(AuthContext);
+  const queryClient = useContext(QueryClientContext);
+  const currentUser = auth?.profile?.user
+    ? { id: auth.profile.user.id, name: auth.profile.user.name }
+    : null;
+
+  if (queryClient) {
+    return <AccountLeaveCardWithQuery {...props} currentUser={currentUser} />;
+  }
+
+  return <AccountLeaveCardView {...props} currentUser={currentUser} />;
+};
+
+const AccountLeaveCardWithQuery = (
+  props: AccountLeaveCardProps & { currentUser: { id: number; name?: string } | null },
+) => {
+  const createUserLeaveMutation = useCreateUserLeaveMutation();
+  return <AccountLeaveCardView {...props} mutateLeaveAsync={createUserLeaveMutation.mutateAsync} />;
+};
+
+const AccountLeaveCardView = ({
   leaves = [],
   upcomingOrActiveLeaves = [],
   totalLeaveDays = 0,
   variant = 'card',
-}: AccountLeaveCardProps) => {
-  let currentUser: { id: number; name?: string } | null = null;
-  try {
-    const auth = useAuth();
-    currentUser = auth.profile?.user ? { id: auth.profile.user.id, name: auth.profile.user.name } : null;
-  } catch {
-    currentUser = null;
-  }
-
-  let createUserLeaveMutation: ReturnType<typeof useCreateUserLeaveMutation> | null = null;
-  try {
-    createUserLeaveMutation = useCreateUserLeaveMutation();
-  } catch {
-    createUserLeaveMutation = null;
-  }
+  currentUser,
+  mutateLeaveAsync,
+}: AccountLeaveCardViewProps) => {
 
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
@@ -114,8 +129,8 @@ export const AccountLeaveCard = ({
 
     try {
       for (const range of ranges) {
-        if (createUserLeaveMutation?.mutateAsync) {
-          await createUserLeaveMutation.mutateAsync({
+        if (mutateLeaveAsync) {
+          await mutateLeaveAsync({
             userId: targetUserId,
             data: {
               startDate: range.startDate,

@@ -34,9 +34,24 @@ describe('User Account & Profile Integration Tests', () => {
   };
 
   beforeEach(() => {
+    cy.on('window:before:load', (win) => {
+      win.localStorage.setItem('token', 'mock-token-xyz');
+      win.localStorage.setItem('refreshToken', 'mock-refresh-xyz');
+      win.localStorage.setItem('user', JSON.stringify(mockUser));
+    });
     window.localStorage.setItem('token', 'mock-token-xyz');
     window.localStorage.setItem('refreshToken', 'mock-refresh-xyz');
     window.localStorage.setItem('user', JSON.stringify(mockUser));
+
+    // Mock auth refresh
+    cy.intercept('POST', '**/auth/refresh**', {
+      statusCode: 200,
+      body: {
+        accessToken: 'mock-token-xyz',
+        refreshToken: 'mock-refresh-xyz',
+        user: mockUser.user,
+      },
+    }).as('refreshToken');
 
     // Mock profile
     cy.intercept('GET', '**/users/profile**', {
@@ -82,13 +97,19 @@ describe('User Account & Profile Integration Tests', () => {
 
     cy.contains('Account & Settings').should('exist');
     cy.contains('Kofi Mensah').should('exist');
+    cy.contains('Profile').should('exist');
     cy.contains('Dietary Preferences').should('exist');
+    cy.contains('Account Settings').should('exist');
+
+    cy.visit('/account/profile');
     cy.contains('Leave Days & Availability').should('exist');
+
+    cy.visit('/account/account-settings');
     cy.contains('Security & Password').should('exist');
   });
 
   it('opens edit modal and displays current user details', () => {
-    cy.visit('/account');
+    cy.visit('/account/profile');
 
     cy.get('button[aria-label="Edit Profile"]').click({ force: true });
     cy.contains('Edit Account Details').should('be.visible');
@@ -97,7 +118,7 @@ describe('User Account & Profile Integration Tests', () => {
   });
 
   it('validates email format and blocks disposable email addresses with error feedback', () => {
-    cy.visit('/account');
+    cy.visit('/account/profile');
 
     cy.get('button[aria-label="Edit Profile"]').click({ force: true });
     cy.contains('Edit Account Details').should('be.visible');
@@ -116,7 +137,7 @@ describe('User Account & Profile Integration Tests', () => {
   });
 
   it('shows typo correction suggestion and auto-applies suggestion on click', () => {
-    cy.visit('/account');
+    cy.visit('/account/profile');
 
     cy.get('button[aria-label="Edit Profile"]').click({ force: true });
     cy.contains('Edit Account Details').should('be.visible');
@@ -144,7 +165,7 @@ describe('User Account & Profile Integration Tests', () => {
       },
     }).as('updateUser');
 
-    cy.visit('/account');
+    cy.visit('/account/profile');
 
     cy.get('button[aria-label="Edit Profile"]').click({ force: true });
     cy.contains('Edit Account Details').should('be.visible');
@@ -164,7 +185,7 @@ describe('User Account & Profile Integration Tests', () => {
   });
 
   it('opens dietary preferences modal when Configure is clicked', () => {
-    cy.visit('/account');
+    cy.visit('/account/dietary-preferences');
 
     cy.contains(/Configure|Add Dietary/i).scrollIntoView().click({ force: true });
     cy.contains('Manage Meal Preferences').should('exist');

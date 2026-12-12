@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { extractInitials } from '../../../components/Initials/Initials';
+import { extractInitials } from '../../../components/Initials/extractInitials';
 
 // Maps grayscale height + overlay band across #847AFF -> #AD90C8 -> #F8E0A2
 const INITIALS_LUT = {
