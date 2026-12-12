@@ -1,4 +1,4 @@
-import TasteTwinImg from '../../../assets/recap/TasteTwin.webp';
+import TasteTwinSvg from '../../../assets/recap/SVG/TasteTwin.svg';
 
 export interface TasteTwinBadgeProps {
   name?: string | null;
@@ -30,7 +30,7 @@ export function TasteTwinBadge({
       className={`relative flex h-36 w-36 sm:h-40 sm:w-40 items-center justify-center select-none ${className}`}
     >
       <img
-        src={TasteTwinImg}
+        src={TasteTwinSvg}
         alt={name ? `Taste twin: ${name}` : 'Taste Twin'}
         className="h-full w-full object-contain pointer-events-none drop-shadow-sm"
       />

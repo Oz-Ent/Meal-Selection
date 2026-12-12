@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import TotalMealsImg from  '../../../assets/recap/TotalMeals.webp';
+import GoldRingImg from '../../../assets/recap/GoldRing.webp';
 
 export interface OverviewBadgeProps {
   mealsCount?: number | string;
@@ -20,7 +20,7 @@ export function OverviewBadge({
       className={`relative flex h-36 w-36 sm:h-40 sm:w-40 items-center justify-center select-none ${className}`}
     >
       <img
-        src={TotalMealsImg}
+        src={GoldRingImg}
         alt="Total Meals Selected"
         className="h-full w-full object-contain pointer-events-none drop-shadow-sm"
       />

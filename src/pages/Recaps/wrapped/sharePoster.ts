@@ -15,12 +15,125 @@ function truncate(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   return `${out}…`;
 }
 
-/** Draws the story-sized poster (1080x1920) and resolves with a PNG blob. */
+/** Draws or captures the story-sized poster (1080x1920) and resolves with a PNG blob. */
 export interface PosterOptions {
+  /** Live rendered PosterPreview DOM node to export identically to what appears on screen. */
+  element?: HTMLElement | null;
   /** Photo candidates for the #1 meal, best first. */
   heroImages?: string[];
   /** Photo candidates for meals #2-#5, in order. */
   runnerImages?: string[][];
+}
+
+function inlineComputedStyles(source: Element, target: Element) {
+  if (source instanceof HTMLElement && target instanceof HTMLElement) {
+    const computed = window.getComputedStyle(source);
+    for (let i = 0; i < computed.length; i += 1) {
+      const prop = computed[i];
+      let value = computed.getPropertyValue(prop);
+      if (prop === 'filter' || prop === '-webkit-filter') {
+        // Rewrite absolute URL references (e.g. url("http://localhost/...#id")) to local "#id"
+        // so SVG filters defined inside the same document stay resolved inside foreignObject.
+        value = value.replace(/url\(["']?[^)"']*#([^)"']+)["']?\)/g, 'url(#$1)');
+      }
+      target.style.setProperty(prop, value, computed.getPropertyPriority(prop));
+    }
+    target.style.animation = 'none';
+    target.style.transition = 'none';
+  } else if (source instanceof SVGSVGElement && target instanceof SVGSVGElement) {
+    const computed = window.getComputedStyle(source);
+    target.style.width = computed.width;
+    target.style.height = computed.height;
+    target.style.display = computed.display;
+    target.style.position = computed.position;
+    target.style.opacity = computed.opacity;
+    target.style.flexShrink = computed.flexShrink;
+    target.style.pointerEvents = 'none';
+    target.style.overflow = computed.overflow;
+  }
+
+  const srcChildren = source.children;
+  const dstChildren = target.children;
+  const count = Math.min(srcChildren.length, dstChildren.length);
+  for (let i = 0; i < count; i += 1) {
+    inlineComputedStyles(srcChildren[i], dstChildren[i]);
+  }
+}
+
+async function toDataUri(url: string): Promise<string> {
+  if (!url || url.startsWith('data:')) return url;
+  const res = await fetch(url);
+  const blob = await res.blob();
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () =>
+      typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Read failed'));
+    reader.onerror = () => reject(new Error('Failed to inline image asset'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Captures the live `<PosterPreview>` DOM node at 1080x1920 so export matches the screen card identically. */
+export async function renderPosterFromElement(element: HTMLElement): Promise<Blob> {
+  const rect = element.getBoundingClientRect();
+  const srcW = Math.round(rect.width);
+  const srcH = Math.round(rect.height);
+  if (srcW < 10 || srcH < 10) {
+    throw new Error('Element has no measurable layout box');
+  }
+
+  const clone = element.cloneNode(true) as HTMLElement;
+  inlineComputedStyles(element, clone);
+
+  clone.style.width = `${srcW}px`;
+  clone.style.height = `${srcH}px`;
+  clone.style.margin = '0';
+  clone.style.opacity = '1';
+  clone.style.transform = 'none';
+  clone.style.borderRadius = '0';
+  clone.style.border = 'none';
+  clone.style.boxShadow = 'none';
+
+  const imgs = Array.from(clone.querySelectorAll('img'));
+  await Promise.all(
+    imgs.map(async (img) => {
+      const src = img.getAttribute('src');
+      if (!src) return;
+      try {
+        img.setAttribute('src', await toDataUri(src));
+      } catch {
+        /* keep original src if inlining fails */
+      }
+    }),
+  );
+
+  clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  const serializedHtml = new XMLSerializer().serializeToString(clone);
+  const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${srcW} ${srcH}"><foreignObject x="0" y="0" width="${srcW}" height="${srcH}">${serializedHtml}</foreignObject></svg>`;
+  const svgDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
+
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Failed to rasterize poster SVG'));
+    img.src = svgDataUri;
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas is not supported on this device');
+  ctx.fillStyle = '#1E1E20';
+  ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(image, 0, 0, W, H);
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('Could not create image'))),
+      'image/png',
+    );
+  });
 }
 
 function wrapLines(
@@ -77,14 +190,20 @@ function drawMealBowlIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number,
 
 export async function renderPoster(
   summary: WrappedSummary,
-  _options: PosterOptions = {},
+  options: PosterOptions = {},
 ): Promise<Blob> {
-  void _options;
+  if (options.element) {
+    try {
+      return await renderPosterFromElement(options.element);
+    } catch {
+      /* fall through to canvas fallback when DOM rasterization isn't available */
+    }
+  }
   try {
     await Promise.all([
-      document.fonts?.load(`900 320px Poppins`),
-      document.fonts?.load(`900 64px Poppins`),
-      document.fonts?.load(`700 28px Poppins`),
+      document.fonts?.load(`900 540px Poppins`),
+      document.fonts?.load(`700 58px Poppins`),
+      document.fonts?.load(`700 32px Poppins`),
     ]);
   } catch {
     /* fall back to whatever is loaded */
@@ -96,34 +215,11 @@ export async function renderPoster(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is not supported on this device');
 
-  // Solid charcoal summary card background (#1E1E20)
+  // Solid charcoal summary card background matching PosterPreview (#1E1E20)
   ctx.fillStyle = '#1E1E20';
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle ambient glow behind hero initials
-  const aura = ctx.createRadialGradient(W / 2, 460, 60, W / 2, 460, 520);
-  aura.addColorStop(0, 'rgba(132, 122, 255, 0.22)');
-  aura.addColorStop(0.55, 'rgba(173, 144, 200, 0.08)');
-  aura.addColorStop(1, 'rgba(30, 30, 32, 0)');
-  ctx.fillStyle = aura;
-  ctx.fillRect(0, 0, W, 920);
-
-  // Top food bowl icon + large shader-palette initials
-  drawMealBowlIcon(ctx, W / 2, 210, 2.2);
-
-  const initials = extractInitials(summary.fullName ?? summary.firstName, 'EW').toUpperCase();
-  const initialsGrad = ctx.createLinearGradient(W * 0.28, 300, W * 0.72, 660);
-  initialsGrad.addColorStop(0, '#847AFF');
-  initialsGrad.addColorStop(0.52, '#AD90C8');
-  initialsGrad.addColorStop(1, '#F8E0A2');
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = initialsGrad;
-  ctx.font = `900 340px ${FONT}`;
-  ctx.fillText(initials, W / 2, 510);
-
-  // Summary rows separated by subtle horizontal dividers
+  // Summary rows matching PosterPreview proportions (hugging above the notched bottom ribbon)
   const shortTopMeal = summary.topMeals[0] ? parseMealName(summary.topMeals[0].name) : null;
   const twinParts = getFirstAndLastName(summary.twinName);
   const twinDisplay = [twinParts.first, twinParts.last].filter(Boolean).join(' ') || null;
@@ -138,15 +234,30 @@ export async function renderPoster(
     rows.push({ label: 'MEALS ORDERED', value: formatCount(summary.totalMeals) });
   }
 
-  const bottomRibbonHeight = 140;
-  const rowsTop = 830;
-  const rowsBottom = H - bottomRibbonHeight;
-  const rowHeight = rows.length > 0 ? (rowsBottom - rowsTop) / rows.length : 0;
+  const bottomRibbonHeight = 100;
+  const rowHeight = 196;
+  const rowsTop = H - bottomRibbonHeight - rows.length * rowHeight;
+
+  // Top hero region (flex-1 equivalent): bowl glyph + gradient initials centered above rows
+  const heroCenterY = rowsTop / 2;
+  drawMealBowlIcon(ctx, W / 2, heroCenterY - 220, 1.55);
+
+  const initials = extractInitials(summary.fullName ?? summary.firstName, 'EW').toUpperCase();
+  const initialsGrad = ctx.createLinearGradient(W * 0.25, heroCenterY - 120, W * 0.75, heroCenterY + 220);
+  initialsGrad.addColorStop(0, '#847AFF');
+  initialsGrad.addColorStop(0.52, '#AD90C8');
+  initialsGrad.addColorStop(1, '#F8E0A2');
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = initialsGrad;
+  ctx.font = `900 460px ${FONT}`;
+  ctx.fillText(initials, W / 2, heroCenterY + 60);
 
   rows.forEach((row, index) => {
     const y = rowsTop + index * rowHeight;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(W, y);
@@ -154,34 +265,35 @@ export async function renderPoster(
 
     const centerY = y + rowHeight / 2;
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-    ctx.font = `700 26px ${FONT}`;
-    ctx.fillText(row.label, W / 2, centerY - 28);
+    ctx.fillStyle = '#A1A1AA';
+    ctx.font = `700 32px ${FONT}`;
+    ctx.fillText(row.label, W / 2, centerY - 22);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `900 58px ${FONT}`;
-    const lines = wrapLines(ctx, row.value, W - 120, 2);
+    ctx.font = `700 56px ${FONT}`;
+    const lines = wrapLines(ctx, row.value, W - 180, 2);
     lines.forEach((line, li) => {
-      ctx.fillText(line, W / 2, centerY + 34 + li * 64);
+      ctx.fillText(line, W / 2, centerY + 42 + li * 62);
     });
   });
 
-  // Bottom notched ribbon (#F8E0A2 -> #AD90C8 -> #847AFF)
+  // Bottom notched ribbon matching PosterPreview SVG path (viewBox 0 0 360 34 -> 1080 x 102)
   const ribbonGrad = ctx.createLinearGradient(0, H, W, H);
   ribbonGrad.addColorStop(0, '#F8E0A2');
   ribbonGrad.addColorStop(0.5, '#AD90C8');
   ribbonGrad.addColorStop(1, '#847AFF');
 
-  const baseY = H - 78;
-  const notchTop = H - 134;
+  const sx = W / 360;
+  const sy = bottomRibbonHeight / 34;
+  const ribbonTopY = H - bottomRibbonHeight;
   ctx.fillStyle = ribbonGrad;
   ctx.beginPath();
-  ctx.moveTo(0, baseY);
-  ctx.lineTo(366, baseY);
-  ctx.bezierCurveTo(392, baseY, 400, notchTop, 428, notchTop);
-  ctx.lineTo(652, notchTop);
-  ctx.bezierCurveTo(680, notchTop, 688, baseY, 714, baseY);
-  ctx.lineTo(W, baseY);
+  ctx.moveTo(0, ribbonTopY + 14 * sy);
+  ctx.lineTo(122 * sx, ribbonTopY + 14 * sy);
+  ctx.bezierCurveTo(131 * sx, ribbonTopY + 14 * sy, 134 * sx, ribbonTopY, 143 * sx, ribbonTopY);
+  ctx.lineTo(217 * sx, ribbonTopY);
+  ctx.bezierCurveTo(226 * sx, ribbonTopY, 229 * sx, ribbonTopY + 14 * sy, 238 * sx, ribbonTopY + 14 * sy);
+  ctx.lineTo(W, ribbonTopY + 14 * sy);
   ctx.lineTo(W, H);
   ctx.lineTo(0, H);
   ctx.closePath();

@@ -7,10 +7,7 @@ import HeavyEaterBadgeImg from '../../../assets/recap/HeavyEaterBadge.webp';
 import LoyalistBadgeImg from '../../../assets/recap/Loyalist2Badge.webp';
 import LoyaltyBadgeImg from '../../../assets/recap/Loyalty.webp';
 import ProteinLoverBadgeImg from '../../../assets/recap/ProteinLoverBadge.webp';
-import SpiceMeterBadgeImg from '../../../assets/recap/SpiceMeter.webp';
 import SwallowProfileBadgeImg from '../../../assets/recap/SwallowProfileBadge.webp';
-import TasteTwinBadgeImg from '../../../assets/recap/TasteTwin.webp';
-import TotalMealsBadgeImg from '../../../assets/recap/TotalMeals.webp';
 import FlameSvg from '../../../assets/recap/SVG/HeartSVGREcapFlame.svg';
 import HeartSvg from '../../../assets/recap/SVG/HeartSVGREcapHeartSVG.svg';
 import TasteOppositeSvg from '../../../assets/recap/SVG/TasteOpposite.svg';
@@ -26,10 +23,7 @@ export const RECAP_EMBLEM_ASSETS: readonly string[] = [
   LoyalistBadgeImg,
   LoyaltyBadgeImg,
   ProteinLoverBadgeImg,
-  SpiceMeterBadgeImg,
   SwallowProfileBadgeImg,
-  TasteTwinBadgeImg,
-  TotalMealsBadgeImg,
 ];
 
 /** All SVG illustration/animation assets used across Wrapped scenes. */

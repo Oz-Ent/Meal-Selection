@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState, type Ref } from 'react';
 import { Download, RotateCcw, Share2 } from 'lucide-react';
 import mealBowlGlyphUrl from '../../../../assets/recap/SVG/MealBowlGlyph.svg';
 import { parseMealName } from '../../../../helpers/parsers';
@@ -13,7 +13,13 @@ import { useMealImageResolver, useMealImages } from '../mealImageContext';
 
 
 /** On-screen recap summary card modeled after the attached layout with animated shader initials. */
-export function PosterPreview({ summary }: { summary: WrappedSummary }) {
+export function PosterPreview({
+  summary,
+  cardRef,
+}: {
+  summary: WrappedSummary;
+  cardRef?: Ref<HTMLDivElement>;
+}) {
   const ribbonGradId = useId();
   const shortTopMeal = summary.topMeals[0] ? parseMealName(summary.topMeals[0].name) : null;
   const twinParts = getFirstAndLastName(summary.twinName);
@@ -34,6 +40,7 @@ export function PosterPreview({ summary }: { summary: WrappedSummary }) {
 
   return (
     <div
+      ref={cardRef}
       data-testid="wrapped-poster"
       className="wr-pop relative mx-auto flex aspect-[9/16] w-[min(64vw,260px)] flex-col items-center overflow-hidden rounded-2xl border border-white/15 text-center text-white shadow-2xl"
       style={{
@@ -109,6 +116,7 @@ export function FinaleScene({
   onClose?: () => void;
 }) {
   const palette = FINALE_PALETTE;
+  const posterRef = useRef<HTMLDivElement | null>(null);
   const [shareState, setShareState] = useState<ShareState>('idle');
   const heroImages = useMealImages(summary.topMeals[0] ?? null);
   const resolve = useMealImageResolver();
@@ -118,7 +126,11 @@ export function FinaleScene({
     setShareState('working');
     try {
       const runnerImages = summary.topMeals.slice(1, 5).map((meal) => resolve(meal));
-      const outcome = await sharePoster(summary, { heroImages, runnerImages });
+      const outcome = await sharePoster(summary, {
+        element: posterRef.current,
+        heroImages,
+        runnerImages,
+      });
       setShareState(outcome === 'cancelled' ? 'idle' : outcome);
       if (outcome !== 'cancelled') buzz([20, 30, 20]);
     } catch {
@@ -148,7 +160,7 @@ export function FinaleScene({
           <Kicker color={palette.accent}>
             That's a wrap{summary.firstName ? `, ${summary.firstName}` : ''}
           </Kicker>
-          <PosterPreview summary={summary} />
+          <PosterPreview cardRef={posterRef} summary={summary} />
 
           <Rise delay={500} className="mt-5 flex w-[80%] max-w-xs flex-col gap-2.5">
             <div data-interactive className="flex flex-col gap-2.5">

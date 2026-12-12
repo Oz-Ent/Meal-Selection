@@ -4,7 +4,6 @@ import ExplorerBadgeImg from '../../../assets/recap/ExplorerProfile.webp';
 import BalancedBadgeImg from '../../../assets/recap/BalancedBadge.webp';
 import LoyalistBadgeImg from '../../../assets/recap/Loyalist2Badge.webp';
 import ProteinLoverBadgeImg from '../../../assets/recap/ProteinLoverBadge.webp';
-import SpiceChaserBadgeImg from '../../../assets/recap/SpiceMeter.webp';
 import HeavyEaterBadgeImg from '../../../assets/recap/HeavyEaterBadge.webp';
 import { PERSONALITY_COLORS, normalizePersonalityKey } from '../recapUtils';
 
@@ -41,7 +40,7 @@ export function getPersonalityBadgeMeta(
     case 'SPICE_CHASER':
       return {
         label: 'Spice Chaser',
-        image: SpiceChaserBadgeImg,
+        image: LoyaltyBadgeImg,
         color: PERSONALITY_COLORS.SPICE_CHASER,
       };
     case 'PROTEIN_LOVER':
