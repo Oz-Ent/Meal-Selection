@@ -66,10 +66,16 @@ async function run() {
     console.log(`Dev server is already running at ${URL}`);
   }
 
+  const cypressEnv = { ...process.env };
+  // Host Electron-based terminals can inject ELECTRON_RUN_AS_NODE=1, which makes
+  // Cypress's Electron binary reject Chromium flags and crash before starting.
+  delete cypressEnv.ELECTRON_RUN_AS_NODE;
+
   console.log('Running Cypress E2E tests...');
   const cypress = spawn(npxCmd, ['cypress', 'run'], {
     stdio: 'inherit',
     shell: true,
+    env: cypressEnv,
   });
 
   cypress.on('close', (code) => {

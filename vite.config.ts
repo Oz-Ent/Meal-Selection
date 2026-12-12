@@ -14,6 +14,10 @@ const dropOrigin: ProxyOptions["configure"] = (proxy) => {
 export default defineConfig({
   envPrefix: ['VITE_', 'PUSH_CONFIG_'],
   server: {
+    // Bind all interfaces so both IPv4 (127.0.0.1) and localhost reach the dev server in CI/local runs
+    host: true,
+    port: 5173,
+    strictPort: true,
     // Let ngrok tunnels reach the dev server for testing on a phone
     allowedHosts: [".ngrok-free.app", ".ngrok-free.dev", ".ngrok.app", ".ngrok.dev", ".ngrok.io"],
     // Mirror the vercel.json rewrites so /api/* works in local dev too
