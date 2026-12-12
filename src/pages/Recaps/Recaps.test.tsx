@@ -236,7 +236,7 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
       renderPage();
 
       act(() => {
-        jest.advanceTimersByTime(6200);
+        jest.advanceTimersByTime(8200);
       });
       expect(stage()).toHaveAttribute('data-scene', 'OVERVIEW');
 
@@ -248,7 +248,7 @@ describe('Recaps Page (Multi-Card / Multi-Page Taste Profile Wrapped)', () => {
 
       fireEvent.click(screen.getByTestId('wrapped-guess-142'));
       act(() => {
-        jest.advanceTimersByTime(9200);
+        jest.advanceTimersByTime(11700);
       });
       expect(stage()).toHaveAttribute('data-scene', 'PERSONALITY');
     } finally {
