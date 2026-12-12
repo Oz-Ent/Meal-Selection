@@ -31,7 +31,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Run component tests
-        uses: cypress-io/github-action@v6
+        uses: cypress-io/github-action@v7
         with:
           # No component specs exist yet; pass cleanly instead of failing the
           # gate. Cypress errors ("no spec files found") otherwise exit non-zero.
@@ -47,12 +47,12 @@ jobs:
           node-version: 22
           cache: npm
       - name: Run e2e tests
-        uses: cypress-io/github-action@v6
+        uses: cypress-io/github-action@v7
         env:
           # Staging API — currently points at the real API. Change the repo
           # variable VITE_MEAL_APP_CORE later to swap environments (no code change).
           VITE_MEAL_APP_CORE: ${{ vars.VITE_MEAL_APP_CORE || 'https://meal-app-core.vercel.app' }}
         with:
           start: npm run dev
-          wait-on: http://localhost:5173
+          wait-on: http://127.0.0.1:5173
           wait-on-timeout: 120
