@@ -98,11 +98,29 @@ export function ViewUserSelectionsModal({
       return { mealSelectionsMap: {}, isSelfSelected: false, selectedByOtherName: null };
     }
 
+type RawUserSelectionItem = {
+  id?: number;
+  menuDay?: { day?: string };
+  dayName?: string;
+  day?: string;
+  mealName?: string;
+  dayMeal?: { meal?: { name?: string; id?: number; imagePath?: string } };
+  meal?: { name?: string };
+  mealID?: number;
+  mealImagePath?: string;
+  foodCode?: string;
+  calories?: number | null;
+  selectionType?: WeeklyUserMealSelection['selectionType'];
+  fulfillmentStatus?: WeeklyUserMealSelection['fulfillmentStatus'];
+  fulfilledAt?: WeeklyUserMealSelection['fulfilledAt'];
+  fulfillmentNote?: WeeklyUserMealSelection['fulfillmentNote'];
+};
+
     const selectionsMap: Partial<Record<string, WeeklyUserMealSelection>> =
       rawData.mealSelections ??
       (Array.isArray(rawData)
         ? Object.fromEntries(
-            rawData.map((item: any) => [
+            (rawData as RawUserSelectionItem[]).map((item) => [
               (item.menuDay?.day || item.dayName || item.day || '').toString().toUpperCase(),
               {
                 id: item.id || 0,

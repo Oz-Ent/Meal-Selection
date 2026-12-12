@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { extractInitials } from './extractInitials';
 
 export type InitialsSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 export type InitialsRounded = 'full' | 'xl' | '2xl' | 'lg' | 'md' | 'none';
@@ -37,14 +38,6 @@ const VARIANT_CLASSES: Record<InitialsVariant, string> = {
   'primary-light': 'bg-primary-light text-primary font-bold border border-primary/20',
   surface: 'bg-surface-muted text-text-primary font-bold border border-border',
 };
-
-export function extractInitials(name?: string | null, fallback = 'U'): string {
-  if (!name || !name.trim()) return fallback;
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return fallback;
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
 
 export function Initials({
   name,

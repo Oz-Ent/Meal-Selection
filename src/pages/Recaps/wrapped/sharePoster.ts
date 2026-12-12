@@ -1,4 +1,4 @@
-import { extractInitials } from '../../../components/Initials/Initials';
+import { extractInitials } from '../../../components/Initials/extractInitials';
 import { parseMealName } from '../../../helpers/parsers';
 import { formatCount, getFirstAndLastName, type WrappedSummary } from './wrappedData';
 

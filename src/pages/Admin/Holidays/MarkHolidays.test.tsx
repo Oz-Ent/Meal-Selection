@@ -171,7 +171,7 @@ describe('MarkHolidays Page', () => {
     // Toggle buttons exist
     expect(screen.getByRole('button', { name: /Upcoming/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /All 2026/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mark Company Holiday' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Holiday' })).toBeInTheDocument();
   });
 
   it('deduplicates holidays with same name and date while keeping different holidays on same date', () => {
@@ -244,7 +244,7 @@ describe('MarkHolidays Page', () => {
       </MemoryRouter>
     );
 
-    const markBtn = screen.getByRole('button', { name: 'Mark Company Holiday' });
+    const markBtn = screen.getByRole('button', { name: 'Holiday' });
     fireEvent.click(markBtn);
 
     expect(

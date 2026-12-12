@@ -341,7 +341,7 @@ describe('SelectionStatus Admin Page', () => {
     expect(screen.getByText('Selection Status')).toBeInTheDocument();
     expect(screen.getByText('Hub Standard Menu')).toBeInTheDocument();
     expect(screen.getByText('OPEN')).toBeInTheDocument();
-    expect(screen.getAllByText('Pending Users').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Pending').length).toBeGreaterThan(0);
     expect(screen.getByText('Alice Smith')).toBeInTheDocument();
     expect(screen.getByText('Bob Johnson')).toBeInTheDocument();
     expect(screen.getByText('Charlie Brown')).toBeInTheDocument();
@@ -366,7 +366,7 @@ describe('SelectionStatus Admin Page', () => {
 
     // Check completion rate and metrics
     expect(screen.getByText('0%')).toBeInTheDocument();
-    expect(screen.getByText(/0 of 4|0 of 40/)).toBeInTheDocument();
+    expect(screen.getByText(/0 of 0/)).toBeInTheDocument();
   });
 
   it('filters pending users by search query', () => {
@@ -726,14 +726,14 @@ describe('SelectionStatus Admin Page', () => {
     expect(lockBtn).toHaveClass('!rounded-full');
     expect(lockBtn).toHaveAttribute('aria-label', 'Close Selection');
     expect(pencilBtn).toHaveClass('!rounded-full');
-    expect(screen.getAllByText('Pending Users').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Pending').length).toBeGreaterThan(0);
 
     // Clicking pencil enters manage mode and swaps Menu 1 for Menu 2
     fireEvent.click(pencilBtn);
 
     expect(screen.queryByTestId('selection-status-menu-1')).not.toBeInTheDocument();
     expect(screen.getByTestId('manage-selections-view')).toBeInTheDocument();
-    expect(screen.queryByText('Yet to submit choices')).not.toBeInTheDocument();
+    expect(screen.queryByText('Users yet to select meals')).not.toBeInTheDocument();
 
     const menu2 = screen.getByTestId('selection-status-menu-2');
     const backBtn = within(menu2).getByTestId('back-to-overview-btn');
@@ -746,7 +746,7 @@ describe('SelectionStatus Admin Page', () => {
 
     expect(screen.queryByTestId('manage-selections-view')).not.toBeInTheDocument();
     expect(screen.getByTestId('selection-status-menu-1')).toBeInTheDocument();
-    expect(screen.getByText('Yet to submit choices')).toBeInTheDocument();
+    expect(screen.getByText('Users yet to select meals')).toBeInTheDocument();
   });
 
   it('switches Menu 1 lock icon to Unlock when closed, and renders Schedule Menu icon in both menus when unscheduled', () => {

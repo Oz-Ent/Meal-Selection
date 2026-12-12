@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Volume2, X, Search } from 'lucide-react';
 import Modal from '../../../../components/Modal/Modal';
 import Button from '../../../../components/Button/Button';
@@ -46,19 +46,31 @@ export default function AnnounceFoodArrivalModal({
   onSuccess,
   onError,
 }: AnnounceFoodArrivalModalProps) {
-  const [unfulfilledIds, setUnfulfilledIds] = useState<number[]>([]);
+  const [unfulfilledIds, setUnfulfilledIds] = useState<number[]>(() =>
+    isOpen
+      ? selections
+          .filter((s) => s.fulfillmentStatus === 'NOT_FULFILLED')
+          .map((s) => s.selectionId ?? s.id)
+      : [],
+  );
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  const [prevSelections, setPrevSelections] = useState(selections);
   const [searchFilter, setSearchFilter] = useState('');
   const [note, setNote] = useState('');
 
   const foodArrivalMutation = useFoodArrivalMutation();
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const preMarked = selections
-      .filter((s) => s.fulfillmentStatus === 'NOT_FULFILLED')
-      .map((s) => s.selectionId ?? s.id);
-    setUnfulfilledIds(preMarked);
-  }, [isOpen, selections]);
+  if (isOpen && (!prevIsOpen || selections !== prevSelections)) {
+    setPrevIsOpen(isOpen);
+    setPrevSelections(selections);
+    setUnfulfilledIds(
+      selections
+        .filter((s) => s.fulfillmentStatus === 'NOT_FULFILLED')
+        .map((s) => s.selectionId ?? s.id),
+    );
+  } else if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+  }
 
   const toggleSelectionUnfulfilled = (id: number) => {
     setUnfulfilledIds((prev) =>

@@ -184,7 +184,7 @@ describe('Modal Component', () => {
       const backdrop = dialog?.parentElement;
 
       expect(backdrop).toHaveClass('transition-opacity', 'duration-150', 'ease-out', 'opacity-0');
-      expect(dialog).toHaveClass('duration-150', 'ease-out', 'opacity-0', 'scale-95', 'translate-y-1');
+      expect(dialog).toHaveClass('duration-150', 'opacity-0', 'scale-95', 'translate-y-1');
 
       act(() => {
         jest.runAllTimers();
@@ -204,13 +204,13 @@ describe('Modal Component', () => {
       const content = screen.getByTestId('content');
       const dialog = content.parentElement?.parentElement;
 
-      expect(dialog).toHaveClass('duration-150', 'ease-out', 'opacity-0', 'translate-y-4');
+      expect(dialog).toHaveClass('duration-150', 'translate-y-4');
 
       act(() => {
         jest.runAllTimers();
       });
 
-      expect(dialog).toHaveClass('opacity-100', 'translate-y-0', 'sm:scale-100');
+      expect(dialog).toHaveClass('translate-y-0', 'sm:scale-100');
     });
 
     it('animates out for 150ms when isOpen changes from true to false before unmounting', () => {

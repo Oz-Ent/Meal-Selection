@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Ban,
   ChevronLeft,
@@ -83,10 +83,7 @@ export interface SelectionActivityProps {
 
 export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}) {
   const { week, year } = getISOWeekAndYear();
-  const [currentDayIndex, setCurrentDayIndex] = useState(() =>
-    resolveStartingDayIndex(startingIndex),
-  );
-  const hasInitializedDayIndexRef = useRef(false);
+  const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isArrivalModalOpen, setIsArrivalModalOpen] = useState(false);
@@ -131,27 +128,33 @@ export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}
     );
   }, [daysQuery.data]);
 
-  useEffect(() => {
-    if (!menuDays.length || hasInitializedDayIndexRef.current) return;
-    const targetWeek = scheduleQuery.data?.week ?? week;
-    const targetYear = scheduleQuery.data?.year ?? year;
-    const todayIdx = getActiveMenuDayIndex(targetWeek, targetYear, menuDays);
-    const resolvedIndex = resolveStartingDayIndex(startingIndex, menuDays.length, todayIdx);
-    setCurrentDayIndex(resolvedIndex);
-    hasInitializedDayIndexRef.current = true;
-  }, [menuDays, scheduleQuery.data?.week, scheduleQuery.data?.year, startingIndex, week, year]);
-
-  const currentDay = menuDays[currentDayIndex];
   const targetWeek = scheduleQuery.data?.week ?? week;
   const targetYear = scheduleQuery.data?.year ?? year;
 
+  const defaultDayIndex = useMemo(() => {
+    if (!menuDays.length) {
+      return resolveStartingDayIndex(startingIndex);
+    }
+    const todayIdx = getActiveMenuDayIndex(targetWeek, targetYear, menuDays);
+    return resolveStartingDayIndex(startingIndex, menuDays.length, todayIdx);
+  }, [menuDays, startingIndex, targetWeek, targetYear]);
+
+  const currentDayIndex =
+    selectedDayIndex !== null && menuDays.length > 0
+      ? Math.min(selectedDayIndex, menuDays.length - 1)
+      : selectedDayIndex ?? defaultDayIndex;
+
+  const currentDay = menuDays[currentDayIndex];
+  const currentDayKey = currentDay?.day;
+
   const isCurrentDayToday = useMemo(() => {
-    if (!currentDay?.day) return false;
-    return isMenuDayToday(targetWeek, targetYear, currentDay.day);
-  }, [currentDay?.day, targetWeek, targetYear]);
+    if (!currentDayKey) return false;
+    return isMenuDayToday(targetWeek, targetYear, currentDayKey);
+  }, [currentDayKey, targetWeek, targetYear]);
 
   const weeklyReport = reportQuery.data ?? {};
   const currentDayReport = currentDay ? weeklyReport[currentDay.day.toUpperCase()] : undefined;
+  const currentDayReportResponse = currentDayReport?.response;
 
   const currentDayMeals = useMemo(() => {
     if (mealsQuery.data && mealsQuery.data.length > 0) {
@@ -160,8 +163,8 @@ export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}
         : [];
     }
 
-    if (!currentDayReport?.response) return [];
-    return currentDayReport.response
+    if (!currentDayReportResponse) return [];
+    return currentDayReportResponse
       .filter(
         (item) =>
           item.id !== -1 &&
@@ -183,7 +186,7 @@ export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}
           imagePath: item.imagePath ?? null,
         },
       }));
-  }, [currentDay, mealsQuery.data, currentDayReport?.response]);
+  }, [currentDay, mealsQuery.data, currentDayReportResponse]);
 
   const weeklyHolidays = useMemo(() => weeklyHolidaysQuery.data ?? [], [weeklyHolidaysQuery.data]);
   const activeHolidayFromList = useMemo(() => {
@@ -756,7 +759,9 @@ export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}
               type="button"
               aria-label="Previous day navigation"
               disabled={currentDayIndex === 0}
-              onClick={() => setCurrentDayIndex((prev) => Math.max(0, prev - 1))}
+              onClick={() =>
+                setSelectedDayIndex((prev) => Math.max(0, (prev ?? defaultDayIndex) - 1))
+              }
               className="p-1 text-text-secondary disabled:opacity-25 hover:bg-surface-muted rounded-lg transition-colors cursor-pointer"
             >
               <ChevronLeft size={18} />
@@ -768,7 +773,11 @@ export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}
               type="button"
               aria-label="Next day navigation"
               disabled={currentDayIndex === menuDays.length - 1}
-              onClick={() => setCurrentDayIndex((prev) => Math.min(menuDays.length - 1, prev + 1))}
+              onClick={() =>
+                setSelectedDayIndex((prev) =>
+                  Math.min(menuDays.length - 1, (prev ?? defaultDayIndex) + 1),
+                )
+              }
               className="p-1 text-text-secondary disabled:opacity-25 hover:bg-surface-muted rounded-lg transition-colors cursor-pointer"
             >
               <ChevronRight size={18} />

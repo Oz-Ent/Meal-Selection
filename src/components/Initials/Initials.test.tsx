@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { Initials, extractInitials } from './Initials';
+import { Initials } from './Initials';
+import { extractInitials } from './extractInitials';
 
 describe('Initials Component', () => {
   describe('extractInitials', () => {
