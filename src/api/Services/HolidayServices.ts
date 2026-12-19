@@ -73,7 +73,7 @@ export const holidayService = {
     const response = await apiClient.get<HolidayItem[]>('/holidays/week', {
       params: { week, year },
     });
-    return response.data;
+    return Array.isArray(response.data) ? response.data.filter((h) => !h.isIgnored) : [];
   },
 
   create: async (data: CreateHolidayRequest): Promise<HolidayItem> => {

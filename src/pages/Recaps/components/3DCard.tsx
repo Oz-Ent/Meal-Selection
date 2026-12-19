@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -16,6 +15,7 @@ import type {
 import TasteTwinBg from '../../../assets/recap/SVG/TasteTwin.svg';
 import TasteOppositeBg from '../../../assets/recap/SVG/TasteOpposite.svg';
 import { getPersonalityTheme } from '../recapUtils';
+import { requestDeviceSensorPermissions, useDeviceTilt } from '../wrapped/useDeviceTilt';
 import { getFirstAndLastName } from '../wrapped/wrappedData';
 
 export interface FlipCardFaceContext {
@@ -128,13 +128,22 @@ export function FlipCard3D({
   const canFlip = !locked && hasBack && !(flipOnce && flipped);
 
   // Subtle 3D tilt from device gyroscope or pointer position
-  const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
+  const { tilt, tiltSource, updatePointerTilt, resetTilt } = useDeviceTilt({
+    disabled: locked,
+    maxRx: 12,
+    maxRy: 14,
+    rxGyroFactor: 0.38,
+    ryGyroFactor: 0.45,
+    rxPointerFactor: 18,
+    ryPointerFactor: 22,
+    maxPointerRx: 11,
+    maxPointerRy: 13,
+  });
   const [dragDeltaX, setDragDeltaX] = useState<number>(0);
 
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const dragging = useRef(false);
   const suppressClick = useRef(false);
-  const permissionRequested = useRef(false);
 
   const rotateBy = useCallback(
     (deltaDeg: number) => {
@@ -147,37 +156,8 @@ export function FlipCard3D({
     [canFlip, flipAngle, onFlip],
   );
 
-  // Device orientation tilt (rotates slightly in the direction the device rotates)
-  useEffect(() => {
-    if (locked || typeof window === 'undefined') return;
-
-    const handleOrientation = (event: DeviceOrientationEvent) => {
-      if (event.gamma === null && event.beta === null) return;
-      const gamma = event.gamma ?? 0;
-      const beta = event.beta ?? 45;
-      const ry = clamp(gamma * 0.45, -14, 14);
-      const rx = clamp(-(beta - 45) * 0.38, -12, 12);
-      setTilt({ rx, ry });
-    };
-
-    window.addEventListener('deviceorientation', handleOrientation);
-    return () => window.removeEventListener('deviceorientation', handleOrientation);
-  }, [locked]);
-
-  const requestGyroPermissionIfNeeded = () => {
-    if (permissionRequested.current || typeof DeviceOrientationEvent === 'undefined') return;
-    const devOrient = DeviceOrientationEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>;
-    };
-    if (typeof devOrient.requestPermission === 'function') {
-      permissionRequested.current = true;
-      void devOrient.requestPermission().catch(() => undefined);
-    }
-  };
-
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (locked) return;
-    requestGyroPermissionIfNeeded();
     dragStart.current = { x: event.clientX, y: event.clientY };
     dragging.current = true;
     suppressClick.current = false;
@@ -187,11 +167,8 @@ export function FlipCard3D({
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (locked) return;
 
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0 && !dragging.current) {
-      const px = (event.clientX - rect.left) / rect.width - 0.5;
-      const py = (event.clientY - rect.top) / rect.height - 0.5;
-      setTilt({ rx: clamp(-py * 18, -11, 11), ry: clamp(px * 22, -13, 13) });
+    if (!dragging.current) {
+      updatePointerTilt(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
     }
 
     if (!dragging.current || !dragStart.current) return;
@@ -218,11 +195,12 @@ export function FlipCard3D({
 
   const handlePointerLeave = () => {
     if (!dragging.current) {
-      setTilt({ rx: 0, ry: 0 });
+      resetTilt();
     }
   };
 
   const handleClick = () => {
+    void requestDeviceSensorPermissions();
     if (suppressClick.current) {
       suppressClick.current = false;
       return;
@@ -245,7 +223,8 @@ export function FlipCard3D({
 
   const tiltStyle: CSSProperties = {
     transform: `rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg)`,
-    transition: dragDeltaX !== 0 ? 'none' : 'transform 180ms ease-out',
+    transition: dragDeltaX !== 0 || tiltSource === 'gyro' ? 'none' : 'transform 180ms ease-out',
+    willChange: 'transform',
   };
 
   const flipStyle: CSSProperties = {

@@ -386,7 +386,10 @@ type AutoSelectDaySelectionValue = number | 'HOLIDAY' | 'UNAVAILABLE';
 
   const menuDays = useMemo(() => (Array.isArray(menuDaysQuery.data) ? menuDaysQuery.data : []), [menuDaysQuery.data]);
   const menuDayMeals = useMemo(() => (Array.isArray(menuMealsQuery.data) ? menuMealsQuery.data : []), [menuMealsQuery.data]);
-  const weeklyHolidays = useMemo(() => (Array.isArray(holidaysQuery.data) ? holidaysQuery.data : []), [holidaysQuery.data]);
+  const weeklyHolidays = useMemo(
+    () => (Array.isArray(holidaysQuery.data) ? holidaysQuery.data.filter((h) => !h.isIgnored) : []),
+    [holidaysQuery.data],
+  );
 
   const handleCreateSchedule = async () => {
     if (!selectedMenuIdForSchedule) return;

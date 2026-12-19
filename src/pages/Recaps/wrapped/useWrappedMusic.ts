@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getCachedRecapAudioUrl, isRecapAudioUnavailable } from './personalityMusic';
+import {
+  getCachedRecapAudioUrl,
+  isRecapAudioUnavailable,
+  primeRecapAudio,
+  takePrimedRecapAudio,
+} from './personalityMusic';
 
 const TARGET_VOLUME = 0.45;
 const INITIAL_FADE_IN_MS = 1800;
@@ -138,7 +143,14 @@ export function useWrappedMusic({ musicUrl, preparing, paused }: UseWrappedMusic
     const playbackSrc = getCachedRecapAudioUrl(musicUrl) ?? musicUrl;
     let audio: HTMLAudioElement;
     try {
-      audio = new Audio(playbackSrc);
+      const primed = takePrimedRecapAudio();
+      if (primed) {
+        primed.pause();
+        primed.src = playbackSrc;
+        audio = primed;
+      } else {
+        audio = new Audio(playbackSrc);
+      }
     } catch {
       return;
     }
@@ -251,21 +263,37 @@ export function useWrappedMusic({ musicUrl, preparing, paused }: UseWrappedMusic
     }
   }, [cancelFade, rampVolume, shouldPlay, startPlaybackWithFade]);
 
-  // Unlock autoplay gracefully on the viewer's first interaction if browser blocked initial play()
+  // Pre-unlock audio if user taps while still preparing, and unlock blocked autoplay on real tap/click gestures (iOS requires click/touchend)
   useEffect(() => {
+    if (preparing) {
+      const handleEarlyTap = () => primeRecapAudio();
+      window.addEventListener('click', handleEarlyTap, { passive: true });
+      window.addEventListener('touchend', handleEarlyTap, { passive: true });
+      window.addEventListener('keydown', handleEarlyTap);
+      return () => {
+        window.removeEventListener('click', handleEarlyTap);
+        window.removeEventListener('touchend', handleEarlyTap);
+        window.removeEventListener('keydown', handleEarlyTap);
+      };
+    }
+
     if (!shouldPlay) return;
     const handleUnlock = () => {
       if (blockedByAutoplayRef.current && shouldPlayRef.current) {
         startPlaybackWithFade();
       }
     };
+    window.addEventListener('click', handleUnlock, { passive: true });
+    window.addEventListener('touchend', handleUnlock, { passive: true });
     window.addEventListener('pointerdown', handleUnlock, { passive: true });
     window.addEventListener('keydown', handleUnlock);
     return () => {
+      window.removeEventListener('click', handleUnlock);
+      window.removeEventListener('touchend', handleUnlock);
       window.removeEventListener('pointerdown', handleUnlock);
       window.removeEventListener('keydown', handleUnlock);
     };
-  }, [shouldPlay, startPlaybackWithFade]);
+  }, [preparing, shouldPlay, startPlaybackWithFade]);
 
   const toggleMute = useCallback(() => {
     setMuted((prev) => !prev);

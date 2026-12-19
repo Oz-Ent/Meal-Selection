@@ -188,7 +188,10 @@ export function SelectionActivity({ startingIndex }: SelectionActivityProps = {}
       }));
   }, [currentDay, mealsQuery.data, currentDayReportResponse]);
 
-  const weeklyHolidays = useMemo(() => weeklyHolidaysQuery.data ?? [], [weeklyHolidaysQuery.data]);
+  const weeklyHolidays = useMemo(
+    () => (weeklyHolidaysQuery.data ?? []).filter((h) => !h.isIgnored),
+    [weeklyHolidaysQuery.data],
+  );
   const activeHolidayFromList = useMemo(() => {
     if (!currentDay || !weeklyHolidays.length) return null;
     return weeklyHolidays.find((h) => h.dayName?.toUpperCase() === currentDay.day?.toUpperCase()) ?? null;
