@@ -9,6 +9,9 @@ import { AuthProvider } from './pages/Auth/AuthContext/AuthContext'
 import { ThemeProvider } from './context/themeContext'
 import { queryClient } from './api/queryClient'
 import { AnnouncementProvider } from './context/announcementContext'
+import { initPwaUpdater } from './utils/misc/pwaUpdater'
+
+initPwaUpdater()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

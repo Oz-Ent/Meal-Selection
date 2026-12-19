@@ -1,8 +1,32 @@
-import { defineConfig, type ProxyOptions } from "vite";
+import { defineConfig, type Plugin, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import vitePluginSvgr from "vite-plugin-svgr";
 import { VitePWA } from "vite-plugin-pwa";
+
+// Strictly increasing integer build identifier used to detect newly deployed bundles on mobile.
+const APP_BUILD_VERSION = Date.now();
+
+function versionManifestPlugin(version: number): Plugin {
+  const payload = JSON.stringify({ version });
+  return {
+    name: "version-manifest",
+    configureServer(server) {
+      server.middlewares.use("/version.json", (_req, res) => {
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        res.end(payload);
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "version.json",
+        source: payload,
+      });
+    },
+  };
+}
 
 // The browser sees proxied calls as same-origin, so the backend's CORS check isn't needed.
 // Dropping Origin stops it rejecting tunnel hosts (e.g. ngrok) it doesn't know about.
@@ -12,6 +36,9 @@ const dropOrigin: ProxyOptions["configure"] = (proxy) => {
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    __APP_VERSION__: APP_BUILD_VERSION,
+  },
   envPrefix: ['VITE_', 'PUSH_CONFIG_'],
   server: {
     // Bind all interfaces so both IPv4 (127.0.0.1) and localhost reach the dev server in CI/local runs
@@ -39,6 +66,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    versionManifestPlugin(APP_BUILD_VERSION),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
@@ -47,7 +75,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,gif,webp,woff2,woff,ttf,eot,otf}'],
+        globIgnores: ['**/version.json'],
         cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
         importScripts: ['/push-sw.js'],
       },
       manifestFilename: 'manifest.json',
