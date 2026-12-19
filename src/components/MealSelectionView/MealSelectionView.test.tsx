@@ -383,6 +383,34 @@ describe('MealSelectionView Component', () => {
 
     jest.useRealTimers();
   });
+
+  it('does not disable selection or render holiday banner when holiday is overridden (isIgnored: true) or stale', () => {
+    const handleSelectionChange = jest.fn();
+
+    render(
+      <MealSelectionView
+        menuDays={mockMenuDays}
+        menuDayMeals={mockMenuDayMeals}
+        selections={{ 2: 'HOLIDAY' }}
+        onSelectionChange={handleSelectionChange}
+        currentDayIndex={1}
+        weeklyHolidays={[
+          {
+            ...mockHolidays[0],
+            isOverridden: true,
+            isIgnored: true,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByText('Public Holiday')).not.toBeInTheDocument();
+    const friedRiceRadio = screen.getByRole('radio', { name: /Fried Rice & Chicken/i });
+    expect(friedRiceRadio).not.toBeDisabled();
+
+    fireEvent.click(friedRiceRadio);
+    expect(handleSelectionChange).toHaveBeenCalledWith(2, 201);
+  });
 });
 
 

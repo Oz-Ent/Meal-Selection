@@ -75,12 +75,23 @@ let mockWeekScheduleData: { id: number; menu: { id: number }; status: string } =
 
 let mockUserLeavesData: Array<{ id: number; startDate: string; endDate: string; daysCount: number }> = [];
 
+let mockWeeklyHolidaysData: Array<{
+  id?: number;
+  title: string;
+  date: string;
+  dayName: string;
+  isCompany: boolean;
+  source: 'COMPANY' | 'PUBLIC' | 'EXTERNAL_API' | 'GOOGLE_CALENDAR';
+  isOverridden?: boolean;
+  isIgnored?: boolean;
+}> = [];
+
 jest.mock('../../api/useApiQueries', () => ({
   useUsersQuery: () => ({
     data: mockUsersData,
   }),
   useWeekScheduleQuery: () => ({ data: mockWeekScheduleData }),
-  useWeeklyHolidaysQuery: () => ({ data: [] }),
+  useWeeklyHolidaysQuery: () => ({ data: mockWeeklyHolidaysData, isLoading: false }),
   useWeeklySelectionsQuery: () => ({
     data: mockWeeklySelectionsData,
   }),
@@ -198,6 +209,7 @@ describe('SelectMealPage', () => {
     mockCurrentUserRole = 'user';
     mockWeeklySelectionsData = null;
     mockUserLeavesData = [];
+    mockWeeklyHolidaysData = [];
     mockWeekScheduleData = { id: 1, menu: { id: 1 }, status: 'ACTIVE' };
     mockIsMenuDayPast = () => false;
     mockPresetsData = [
@@ -1238,5 +1250,56 @@ describe('SelectMealPage', () => {
     );
 
     expect(screen.getByText('Thursday')).toBeInTheDocument();
+  });
+
+  it('allows selecting meals when a holiday is overridden as a working day (isIgnored: true) even with stale HOLIDAY state', () => {
+    mockWeeklyHolidaysData = [
+      {
+        id: 77,
+        title: 'Holiday Eve',
+        date: '2026-12-24',
+        dayName: 'THURSDAY',
+        isCompany: false,
+        source: 'PUBLIC',
+        isOverridden: true,
+        isIgnored: true,
+      },
+    ];
+    localStorage.setItem(
+      'draft_meal_selections_132_35_2026',
+      JSON.stringify({ 4: 'HOLIDAY' }),
+    );
+    mockWeeklySelectionsData = {
+      createdById: 132,
+      createdBy: 'Bismark Owiredu Owusu',
+      createdForId: 132,
+      createdFor: 'Bismark Owiredu Owusu',
+      selectionStatus: 'SUBMITTED',
+      mealSelections: {
+        THURSDAY: {
+          id: 504,
+          mealID: null,
+          mealName: 'Holiday',
+          mealImagePath: null,
+          foodCode: '',
+          calories: null,
+          selectionType: 'HOLIDAY',
+        },
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <SelectMealPage startingIndex={4} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Thursday')).toBeInTheDocument();
+    expect(screen.queryByText('Public Holiday')).not.toBeInTheDocument();
+
+    const pizzaRadio = screen.getAllByRole('radio')[0];
+    expect(pizzaRadio).not.toBeDisabled();
+    fireEvent.click(pizzaRadio);
+    expect(pizzaRadio).toHaveAttribute('aria-checked', 'true');
   });
 });
