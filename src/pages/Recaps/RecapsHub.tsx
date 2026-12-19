@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import NavBar from '../../components/NavBar/NavBar';
 import PageHeader from '../../components/PageHeader/PageHeader';
 import { ArrowRight } from 'lucide-react';
+import { primeRecapAudio } from './wrapped/personalityMusic';
+import { requestDeviceSensorPermissions } from './wrapped/useDeviceTilt';
 
 interface RecapYearEntry {
   year: number;
@@ -52,7 +54,11 @@ export function RecapsHub() {
               type="button"
               data-testid={`recap-year-card-${entry.year}`}
               aria-label={entry.buttonLabel}
-              onClick={() => navigate(`/account/recaps/${entry.year}`)}
+              onClick={() => {
+                primeRecapAudio();
+                void requestDeviceSensorPermissions();
+                navigate(`/account/recaps/${entry.year}`);
+              }}
               className={`group relative flex flex-col justify-between gap-6 border border-border rounded-2xl  p-6 text-left text-white shadow-sm transition-all hover:shadow-md active:scale-[0.99] cursor-pointer`}
             >
               <span

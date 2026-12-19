@@ -24,6 +24,7 @@ import {
   type MealImageResolver,
 } from './mealImages';
 import { prefetchRecapAudio, resolveRecapMusicUrl } from './personalityMusic';
+import { requestDeviceSensorPermissions } from './useDeviceTilt';
 import { useWrappedMusic } from './useWrappedMusic';
 import './wrapped.css';
 
@@ -254,6 +255,7 @@ export function WrappedPlayer({
   };
 
   const onStageClick = (event: MouseEvent<HTMLDivElement>) => {
+    void requestDeviceSensorPermissions();
     if (wasHolding.current) {
       wasHolding.current = false;
       return;
@@ -322,6 +324,9 @@ export function WrappedPlayer({
             onPointerUp={endHold}
             onPointerCancel={endHold}
             onPointerLeave={endHold}
+            onTouchEnd={() => {
+              void requestDeviceSensorPermissions();
+            }}
             onClick={onStageClick}
             onContextMenu={(e) => e.preventDefault()}
           >

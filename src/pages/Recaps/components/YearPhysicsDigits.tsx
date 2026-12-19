@@ -1,6 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { prefersReducedMotion } from '../wrapped/hooks';
 import { BRAND } from '../wrapped/palettes';
+import {
+  onSensorPermissionGranted,
+  requestDeviceSensorPermissions,
+} from '../wrapped/useDeviceTilt';
 import { seeded } from '../wrapped/wrappedData';
 
 interface DigitBody {
@@ -271,7 +275,6 @@ export function YearPhysicsDigits({ year, className = '' }: YearPhysicsDigitsPro
   const bodiesRef = useRef<DigitBody[]>([]);
   const gravityRef = useRef<{ gx: number; gy: number }>({ gx: 0, gy: GRAVITY_MAG });
   const prevAccelRef = useRef<{ x: number; y: number; z: number } | null>(null);
-  const permissionRequested = useRef(false);
 
   const [bounds, setBounds] = useState(DEFAULT_BOUNDS);
   const digits = useMemo(() => String(year).split(''), [year]);
@@ -359,37 +362,28 @@ export function YearPhysicsDigits({ year, className = '' }: YearPhysicsDigitsPro
       }
     };
 
-    const requestSensorPermissions = () => {
-      if (permissionRequested.current) return;
-      permissionRequested.current = true;
-
-      if (typeof DeviceOrientationEvent !== 'undefined') {
-        const devOrient = DeviceOrientationEvent as unknown as {
-          requestPermission?: () => Promise<'granted' | 'denied'>;
-        };
-        if (typeof devOrient.requestPermission === 'function') {
-          void devOrient.requestPermission().catch(() => undefined);
-        }
-      }
-
-      if (typeof DeviceMotionEvent !== 'undefined') {
-        const devMotion = DeviceMotionEvent as unknown as {
-          requestPermission?: () => Promise<'granted' | 'denied'>;
-        };
-        if (typeof devMotion.requestPermission === 'function') {
-          void devMotion.requestPermission().catch(() => undefined);
-        }
-      }
-    };
-
-    window.addEventListener('deviceorientation', handleOrientation);
-    window.addEventListener('devicemotion', handleMotion);
-    window.addEventListener('pointerdown', requestSensorPermissions, { passive: true });
-
-    return () => {
+    const bindSensors = () => {
       window.removeEventListener('deviceorientation', handleOrientation);
       window.removeEventListener('devicemotion', handleMotion);
-      window.removeEventListener('pointerdown', requestSensorPermissions);
+      window.addEventListener('deviceorientation', handleOrientation);
+      window.addEventListener('devicemotion', handleMotion);
+    };
+
+    const requestPermissionOnTap = () => {
+      void requestDeviceSensorPermissions();
+    };
+
+    bindSensors();
+    const unsubscribePermission = onSensorPermissionGranted(bindSensors);
+    window.addEventListener('click', requestPermissionOnTap, { passive: true });
+    window.addEventListener('touchend', requestPermissionOnTap, { passive: true });
+
+    return () => {
+      unsubscribePermission();
+      window.removeEventListener('deviceorientation', handleOrientation);
+      window.removeEventListener('devicemotion', handleMotion);
+      window.removeEventListener('click', requestPermissionOnTap);
+      window.removeEventListener('touchend', requestPermissionOnTap);
     };
   }, []);
 

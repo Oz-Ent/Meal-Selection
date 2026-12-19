@@ -137,12 +137,12 @@ export function MealSelectionView({
     if (!currentDay || !weeklyHolidays.length) return null;
     return (
       weeklyHolidays.find(
-        (h) => h.dayName?.toUpperCase() === currentDay.day?.toUpperCase(),
+        (h) => !h.isIgnored && h.dayName?.toUpperCase() === currentDay.day?.toUpperCase(),
       ) ?? null
     );
   }, [currentDay, weeklyHolidays]);
 
-  const isHolidayDay = Boolean(activeHoliday) || isHolidaySelected;
+  const isHolidayDay = Boolean(activeHoliday) || (mode === 'view' && isHolidaySelected);
   const isPastDay = Boolean(currentDay && pastDayIds.includes(currentDay.id));
   const isLeaveDay = Boolean(currentDay && leaveDayIds.includes(currentDay.id));
   const isTodayClosed = Boolean(isPastDay && currentDay?.id === todayDayId);
@@ -176,10 +176,9 @@ export function MealSelectionView({
       onClearAllSelections();
     } else {
       for (const day of menuDays) {
-        const isHoliday =
-          weeklyHolidays.some((h) => h.dayName?.toUpperCase() === day.day?.toUpperCase()) ||
-          selections[day.id] === 'HOLIDAY' ||
-          guestSelections[day.id]?.nonMeal === 'HOLIDAY';
+        const isHoliday = weeklyHolidays.some(
+          (h) => !h.isIgnored && h.dayName?.toUpperCase() === day.day?.toUpperCase(),
+        );
         if (pastDayIds.includes(day.id) || leaveDayIds.includes(day.id) || isHoliday) continue;
         if (onClearDaySelection) {
           onClearDaySelection(day.id);

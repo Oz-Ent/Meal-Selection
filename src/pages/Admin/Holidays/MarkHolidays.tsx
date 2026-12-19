@@ -118,10 +118,11 @@ export function MarkHolidays() {
     return Array.from(map.values());
   }, [rawPublicHolidays]);
 
-  // Deduplicate weekly holidays
+  // Deduplicate active weekly holidays
   const weeklyEffectiveHolidays = useMemo(() => {
     const map = new Map<string, HolidayItem>();
     for (const item of rawWeeklyHolidays) {
+      if (item.isIgnored) continue;
       const key = `${item.date}|${normalizeHolidayTitle(item.title)}`;
       if (!map.has(key)) {
         map.set(key, item);
