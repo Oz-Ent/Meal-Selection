@@ -22,6 +22,10 @@ import {
   resolveRecapMusicUrl,
 } from './personalityMusic';
 import {
+  requestDeviceSensorPermissions,
+  resetDeviceSensorPermissionCache,
+} from './useDeviceTilt';
+import {
   RECAP_EMBLEM_ASSETS,
   RECAP_SVG_ASSETS,
   buildMealImageResolver,
@@ -1055,6 +1059,118 @@ describe('history scenes', () => {
       });
 
       expect(screen.getByTestId('wrapped-player')).toBeInTheDocument();
+      unmount();
+    } finally {
+      window.Audio = OriginalAudio;
+    }
+  });
+
+  it('requests iOS motion/orientation permission across gestures without locking out after failed non-gesture calls', async () => {
+    resetDeviceSensorPermissionCache();
+    const requestOrientationPermission = jest
+      .fn<Promise<'granted' | 'denied'>, []>()
+      .mockRejectedValueOnce(new DOMException('Requires user gesture', 'NotAllowedError'))
+      .mockResolvedValueOnce('granted');
+
+    const winRecord = window as unknown as Record<string, unknown>;
+    const hadDeviceOrient = 'DeviceOrientationEvent' in window;
+    const originalOrientCtor = winRecord.DeviceOrientationEvent;
+    const devOrient = (hadDeviceOrient
+      ? originalOrientCtor
+      : function MockDeviceOrientationEvent() {}) as {
+      requestPermission?: () => Promise<'granted' | 'denied'>;
+    };
+    const originalOrientRequest = devOrient.requestPermission;
+    devOrient.requestPermission = requestOrientationPermission;
+    winRecord.DeviceOrientationEvent = devOrient;
+
+    try {
+      render(
+        <WrappedPlayer
+          cards={DEMO_RECAP.cards}
+          year={2026}
+          userName="Kwame Mensah"
+          onClose={jest.fn()}
+          autoAdvance={false}
+        />,
+      );
+
+      // First call simulates rejected non-gesture prompt; should allow retry on next tap
+      await act(async () => {
+        const res = await requestDeviceSensorPermissions();
+        expect(res).toBe('denied');
+      });
+
+      // Second tap (via stage click) retries and grants permission
+      fireEvent.click(screen.getByTestId('wrapped-stage'));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(requestOrientationPermission).toHaveBeenCalledTimes(2);
+    } finally {
+      if (originalOrientRequest) {
+        devOrient.requestPermission = originalOrientRequest;
+      } else {
+        delete devOrient.requestPermission;
+      }
+      if (!hadDeviceOrient) {
+        delete winRecord.DeviceOrientationEvent;
+      }
+      resetDeviceSensorPermissionCache();
+    }
+  });
+
+  it('unlocks autoplay-blocked music on iOS touchend/click gestures', async () => {
+    const blockedErr = new Error('play() failed because the user did not interact first.');
+    blockedErr.name = 'NotAllowedError';
+    const playMock = jest
+      .fn()
+      .mockRejectedValueOnce(blockedErr)
+      .mockResolvedValue(undefined);
+    const OriginalAudio = window.Audio;
+
+    class AutoplayBlockedAudio {
+      src: string;
+      loop = false;
+      preload = '';
+      volume = 1;
+      paused = true;
+      error = null;
+      constructor(src: string) {
+        this.src = src;
+      }
+      addEventListener = jest.fn();
+      removeEventListener = jest.fn();
+      play = () => {
+        this.paused = false;
+        return playMock();
+      };
+      pause = jest.fn();
+      removeAttribute = jest.fn();
+    }
+
+    window.Audio = AutoplayBlockedAudio as unknown as typeof Audio;
+    try {
+      const { unmount } = render(
+        <WrappedPlayer
+          cards={DEMO_RECAP.cards}
+          year={2026}
+          userName="Kwame Mensah"
+          onClose={jest.fn()}
+          autoAdvance={false}
+        />,
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(playMock).toHaveBeenCalledTimes(1);
+
+      fireEvent.touchEnd(window);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(playMock).toHaveBeenCalledTimes(2);
       unmount();
     } finally {
       window.Audio = OriginalAudio;

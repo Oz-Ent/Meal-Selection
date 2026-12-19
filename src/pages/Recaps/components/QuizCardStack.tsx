@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -7,6 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { requestDeviceSensorPermissions, useDeviceTilt } from '../wrapped/useDeviceTilt';
 
 export interface QuizCardItem {
   key: string | number;
@@ -53,40 +53,20 @@ export function QuizCardStack({
   const safeTotal = cards.length;
   const safeIndex = safeTotal > 0 ? clamp(activeIndex, 0, safeTotal - 1) : 0;
 
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const { tilt, tiltSource, updatePointerTilt, resetTilt } = useDeviceTilt({
+    maxRx: 10,
+    maxRy: 12,
+    rxGyroFactor: 0.34,
+    ryGyroFactor: 0.4,
+    rxPointerFactor: 16,
+    ryPointerFactor: 20,
+    maxPointerRx: 10,
+    maxPointerRy: 12,
+  });
   const [dragDeltaX, setDragDeltaX] = useState(0);
 
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const dragging = useRef(false);
-  const permissionRequested = useRef(false);
-
-  // Subtle device orientation tilt (matching 3DCard)
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return;
-
-    const handleOrientation = (event: DeviceOrientationEvent) => {
-      if (event.gamma === null && event.beta === null) return;
-      const gamma = event.gamma ?? 0;
-      const beta = event.beta ?? 45;
-      const ry = clamp(gamma * 0.4, -12, 12);
-      const rx = clamp(-(beta - 45) * 0.34, -10, 10);
-      setTilt({ rx, ry });
-    };
-
-    window.addEventListener('deviceorientation', handleOrientation);
-    return () => window.removeEventListener('deviceorientation', handleOrientation);
-  }, []);
-
-  const requestGyroPermissionIfNeeded = () => {
-    if (permissionRequested.current || typeof DeviceOrientationEvent === 'undefined') return;
-    const devOrient = DeviceOrientationEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>;
-    };
-    if (typeof devOrient.requestPermission === 'function') {
-      permissionRequested.current = true;
-      void devOrient.requestPermission().catch(() => undefined);
-    }
-  };
 
   const stepBy = (delta: number) => {
     if (!allowBrowse || !onIndexChange || safeTotal <= 1) return;
@@ -95,7 +75,6 @@ export function QuizCardStack({
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    requestGyroPermissionIfNeeded();
     if (!allowBrowse || safeTotal <= 1) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, a, input, [role="button"]')) return;
@@ -106,11 +85,8 @@ export function QuizCardStack({
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0 && !dragging.current) {
-      const px = (event.clientX - rect.left) / rect.width - 0.5;
-      const py = (event.clientY - rect.top) / rect.height - 0.5;
-      setTilt({ rx: clamp(-py * 16, -10, 10), ry: clamp(px * 20, -12, 12) });
+    if (!dragging.current) {
+      updatePointerTilt(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
     }
 
     if (!allowBrowse || !dragging.current || !dragStart.current) return;
@@ -121,6 +97,7 @@ export function QuizCardStack({
   };
 
   const handlePointerEnd = (event: PointerEvent<HTMLDivElement>) => {
+    void requestDeviceSensorPermissions();
     if (!dragging.current || !dragStart.current) return;
     const dx = event.clientX - dragStart.current.x;
     dragging.current = false;
@@ -134,7 +111,7 @@ export function QuizCardStack({
 
   const handlePointerLeave = () => {
     if (!dragging.current) {
-      setTilt({ rx: 0, ry: 0 });
+      resetTilt();
     }
   };
 
@@ -152,7 +129,8 @@ export function QuizCardStack({
 
   const cardTiltStyle: CSSProperties = {
     transform: `rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg) translate3d(${dragDeltaX.toFixed(1)}px, 0, 0) rotate(${(dragDeltaX * 0.12).toFixed(2)}deg)`,
-    transition: dragDeltaX !== 0 ? 'none' : 'transform 200ms ease-out',
+    transition: dragDeltaX !== 0 || tiltSource === 'gyro' ? 'none' : 'transform 200ms ease-out',
+    willChange: 'transform',
   };
 
   return (

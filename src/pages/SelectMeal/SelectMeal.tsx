@@ -309,7 +309,10 @@ export default function SelectMealPage({
     [menuDayMealsQuery.data],
   );
   const weeklyHolidays = useMemo(
-    () => (Array.isArray(weeklyHolidaysQuery.data) ? weeklyHolidaysQuery.data : []),
+    () =>
+      Array.isArray(weeklyHolidaysQuery.data)
+        ? weeklyHolidaysQuery.data.filter((holiday) => !holiday.isIgnored)
+        : [],
     [weeklyHolidaysQuery.data],
   );
 
@@ -621,9 +624,10 @@ export default function SelectMealPage({
     }
   }, [targetKey, getInitialDefaultSelections, menuDays, pastDayIdSet]);
 
-  // Pre-populate holidays, past days, and leave days defaults into selections
+  // Pre-populate holidays, past days, and leave days defaults into selections,
+  // and clear stale HOLIDAY values if a holiday was overridden to a working day
   useEffect(() => {
-    if (!menuDays.length) return;
+    if (!menuDays.length || weeklyHolidaysQuery.isLoading) return;
     if (isGuest) {
       setGuestSelections((prev) => {
         let updated = false;
@@ -632,6 +636,13 @@ export default function SelectMealPage({
           const hasHoliday = Boolean(day.day && holidayDayNames.has(day.day.toUpperCase()));
           if (hasHoliday && next[day.id]?.nonMeal !== 'HOLIDAY') {
             next[day.id] = { mealQuantities: {}, nonMeal: 'HOLIDAY' };
+            updated = true;
+          } else if (!hasHoliday && next[day.id]?.nonMeal === 'HOLIDAY') {
+            if (pastDayIdSet.has(day.id)) {
+              next[day.id] = { mealQuantities: {}, nonMeal: 'UNAVAILABLE' };
+            } else {
+              delete next[day.id];
+            }
             updated = true;
           } else if (pastDayIdSet.has(day.id) && !next[day.id]) {
             next[day.id] = { mealQuantities: {}, nonMeal: 'UNAVAILABLE' };
@@ -649,6 +660,13 @@ export default function SelectMealPage({
           if (hasHoliday && next[day.id] !== 'HOLIDAY') {
             next[day.id] = 'HOLIDAY';
             updated = true;
+          } else if (!hasHoliday && next[day.id] === 'HOLIDAY') {
+            if (pastDayIdSet.has(day.id) || leaveDayIdSet.has(day.id)) {
+              next[day.id] = 'UNAVAILABLE';
+            } else {
+              delete next[day.id];
+            }
+            updated = true;
           } else if ((pastDayIdSet.has(day.id) || leaveDayIdSet.has(day.id)) && next[day.id] !== 'UNAVAILABLE' && next[day.id] !== 'HOLIDAY') {
             next[day.id] = 'UNAVAILABLE';
             updated = true;
@@ -657,7 +675,7 @@ export default function SelectMealPage({
         return updated ? next : prev;
       });
     }
-  }, [isGuest, menuDays, holidayDayNames, pastDayIdSet, leaveDayIdSet]);
+  }, [isGuest, menuDays, holidayDayNames, pastDayIdSet, leaveDayIdSet, weeklyHolidaysQuery.isLoading]);
 
   // Pre-populate existing weekly selections if available for a single target user
   useEffect(() => {
@@ -719,7 +737,9 @@ export default function SelectMealPage({
       if (existingSelection.selectionType === 'UNAVAILABLE') {
         next[day.id] = 'UNAVAILABLE';
       } else if (existingSelection.selectionType === 'HOLIDAY') {
-        next[day.id] = 'HOLIDAY';
+        if (pastDayIdSet.has(day.id)) {
+          next[day.id] = 'HOLIDAY';
+        }
       } else if (existingSelection.mealID || existingSelection.mealName) {
         const matchingMeal = menuDayMeals.find(
           (item) =>
@@ -934,7 +954,7 @@ export default function SelectMealPage({
       }
 
       for (const day of menuDays) {
-        const isHoliday = Boolean(day.day && holidayDayNames.has(day.day.toUpperCase())) || newSelections[day.id] === 'HOLIDAY';
+        const isHoliday = Boolean(day.day && holidayDayNames.has(day.day.toUpperCase()));
         if (isHoliday) {
           newSelections[day.id] = 'HOLIDAY';
           continue;

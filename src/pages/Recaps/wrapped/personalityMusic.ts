@@ -35,6 +35,9 @@ const preloadedAudioUrls = new Map<string, string>();
 const inFlightAudioPreloads = new Map<string, Promise<string | null>>();
 /** Tracks URLs whose prefetch definitively returned a missing/invalid resource (400/404/410 or non-audio body). */
 const failedAudioUrls = new Set<string>();
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+let primedAudioElement: HTMLAudioElement | null = null;
 
 const isJsdomEnv = () =>
   typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent ?? '');
@@ -141,6 +144,43 @@ export function prefetchRecapAudio(url?: string | null): Promise<string | null> 
   return task;
 }
 
+/**
+ * Unlocks an HTMLAudioElement inside a direct `click`/`touchend` gesture (required on iOS Safari
+ * when the real track URL finishes loading asynchronously).
+ */
+export function primeRecapAudio(): void {
+  if (isJsdomEnv() || typeof Audio === 'undefined') return;
+  try {
+    const audio = primedAudioElement ?? new Audio(SILENT_WAV_DATA_URI);
+    primedAudioElement = audio;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      void playPromise
+        .then(() => {
+          if (primedAudioElement === audio) {
+            audio.pause();
+          }
+        })
+        .catch(() => {
+          if (primedAudioElement === audio) {
+            primedAudioElement = null;
+          }
+        });
+    } else {
+      audio.pause();
+    }
+  } catch {
+    primedAudioElement = null;
+  }
+}
+
+/** Transfers ownership of the pre-unlocked Audio element, if one was primed in a user tap. */
+export function takePrimedRecapAudio(): HTMLAudioElement | null {
+  const audio = primedAudioElement;
+  primedAudioElement = null;
+  return audio;
+}
+
 /** Test-only helper to clear cached audio object URLs. */
 export function resetRecapAudioCache(): void {
   if (typeof URL.revokeObjectURL === 'function') {
@@ -151,4 +191,5 @@ export function resetRecapAudioCache(): void {
   preloadedAudioUrls.clear();
   inFlightAudioPreloads.clear();
   failedAudioUrls.clear();
+  primedAudioElement = null;
 }
